@@ -1,0 +1,195 @@
+# ==================================
+# FLUTTER / DART
+# ==================================
+
+# Dart/Flutter tools
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+
+# Build outputs
+build/
+
+# Generated files
+**/*.g.dart
+**/*.freezed.dart
+
+# Dependencies lock file (remove this line if you want to commit pubspec.lock)
+pubspec.lock
+
+# iOS
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/.generated/
+ios/Runner.xcworkspace/xcuserdata/
+ios/Runner.xcodeproj/xcuserdata/
+ios/ServiceDefinitions.json
+ios/Runner/GeneratedPluginRegistrant.*
+
+# Android
+android/.gradle/
+android/gradle/
+android/gradlew
+android/gradlew.bat
+android/local.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+android/.idea/
+android/captures/
+
+# Web
+web/.dart_tool/
+
+# Windows
+windows/flutter/ephemeral/
+
+# macOS
+macos/Flutter/ephemeral/
+macos/Pods/
+
+# Linux
+linux/flutter/ephemeral/
+
+# ==================================
+# BACKEND (Spring Boot / Maven)
+# ==================================
+backend/target/
+backend/.mvn/
+backend/mvnw
+backend/mvnw.cmd
+backend/.classpath
+backend/.project
+backend/.settings/
+backend/*.iml
+backend/.idea/
+
+# Maven
+backend/pom.xml.tag
+backend/pom.xml.releaseBackup
+backend/pom.xml.versionsBackup
+backend/dependency-reduced-pom.xml
+CrewPlay-Java-Backend
+Back-end-megaacv
+# ==================================
+# IDE SPECIFIC
+# ==================================
+
+# IntelliJ IDEA
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# VS Code
+.vscode/
+
+# Android Studio
+.gradle/
+local.properties
+captures/
+
+# ==================================
+# OS SPECIFIC
+# ==================================
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# Linux
+*~
+
+# ==================================
+# SECURITY & SENSITIVE FILES
+# ==================================
+
+# Environment files (NEVER commit these!)
+.env
+.env.*
+.env.local
+.env.development
+.env.production
+.env.staging
+.env.test
+*.env
+*.env.*
+!.env.example
+!*.env.example
+!**/.env.example
+!**/*.env.example
+backend/.env
+backend/*.env
+# Compile-time config (--dart-define-from-file)
+config.json
+debug_info/
+
+firestore.rules
+
+# Firebase configuration files
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+firebase-debug.log
+firestore-debug.log
+
+# API Keys and Secrets
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.der
+*.crt
+*.cer
+*.mobileprovision
+*.p8
+*.secret
+*.secrets
+secret.*
+secrets.*
+*.credentials
+credentials.*
+*api_key*
+*apikey*
+secrets.json
+config/secrets.*
+service-account*.json
+firebase-service-account*.json
+serviceAccountKey*.json
+android/key.properties
+android/**/key.properties
+**/google-services*.json
+**/GoogleService-Info*.plist
+
+# ==================================
+# MISC
+# ==================================
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.bak
+*.cache
+
+# Dependencies
+node_modules/
