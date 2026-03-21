@@ -15,22 +15,24 @@ class CreateAccountPage extends StatefulWidget {
 }
 
 class _CreateAccountPageState extends State<CreateAccountPage> {
-  // Controllers for sign-up form fields.
-  final _fullNameController = TextEditingController();
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
+  final _fullNameController        = TextEditingController();
+  final _emailController           = TextEditingController();
+  final _passwordController        = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
-  final _firebaseAuth = FirebaseAuth.instance;
-  final _firestore = FirebaseFirestore.instance;
-  final _googleSignIn = GoogleSignIn(scopes: ['email', 'profile']);
-  // ✅ ADDED: Service to sync new user data into Supabase user_info table.
+  final _firebaseAuth    = FirebaseAuth.instance;
+  final _firestore       = FirebaseFirestore.instance;
+  final _googleSignIn    = GoogleSignIn(scopes: ['email', 'profile']);
   final _userInfoService = SupabaseUserInfoService();
 
-  bool _isPasswordVisible = false;
+  bool _isPasswordVisible        = false;
   bool _isConfirmPasswordVisible = false;
-  bool _isCreating = false;
-  bool _isGoogleLoading = false;
+  bool _isCreating               = false;
+  bool _isGoogleLoading          = false;
+
+  // ── Palette (same as LoginPage) ──
+  static const Color _bg      = Color(0xFFE8E8EE);
+  static const Color _surface = Color(0xFFEEEEF4);
 
   Future<void> _saveUserData({
     required User user,
@@ -39,28 +41,20 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
     required String method,
     required String password,
   }) async {
-    debugPrint(
-      '💾 [CreateAccountPage] Saving user data for ${user.uid} via $method',
-    );
-    // Save user data in Firestore (same structure as your sample style).
+    debugPrint('💾 [CreateAccountPage] Saving user data for ${user.uid} via $method');
     await _firestore.collection('Sign up').doc(user.uid).set({
-      'uid': user.uid,
-      'email': email,
-      'name': fullName,
-      'method': method,
-      'password': password,
+      'uid'      : user.uid,
+      'email'    : email,
+      'name'     : fullName,
+      'method'   : method,
+      'password' : password,
       'createdAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
-
-    // ✅ ADDED: Sync new user email + displayName into Supabase user_info table.
-    // ensureCurrentUserRowExists() creates row if not exists, else patches email.
     await _userInfoService.ensureCurrentUserRowExists(
       displayName: fullName,
-      email: email,
+      email      : email,
     );
-    debugPrint(
-      '✅ [CreateAccountPage] Supabase user_info sync done for ${user.uid}',
-    );
+    debugPrint('✅ [CreateAccountPage] Supabase user_info sync done for ${user.uid}');
   }
 
   @override
@@ -73,189 +67,101 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
   }
 
   Future<void> _createAccountWithEmail() async {
-    debugPrint('🆕 [CreateAccountPage] Email sign-up started');
-    if (_isCreating) {
-      return;
-    }
-
-    final fullName = _fullNameController.text.trim();
-    final email = _emailController.text.trim();
-    final password = _passwordController.text;
+    if (_isCreating) return;
+    final fullName        = _fullNameController.text.trim();
+    final email           = _emailController.text.trim();
+    final password        = _passwordController.text;
     final confirmPassword = _confirmPasswordController.text;
 
     if (fullName.isEmpty || email.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill all required fields.')),
-      );
+          const SnackBar(content: Text('Please fill all required fields.')));
       return;
     }
-
     if (password != confirmPassword) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Passwords do not match.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Passwords do not match.')));
       return;
     }
 
-    setState(() {
-      _isCreating = true;
-    });
-
+    setState(() => _isCreating = true);
     try {
-      // Creates user using Firebase Email/Password (same flow as your sample).
-      final UserCredential userCredential = await _firebaseAuth
-          .createUserWithEmailAndPassword(email: email, password: password);
-
-      // Stores full name in Firebase user profile.
-      await userCredential.user?.updateDisplayName(fullName);
-
-      // Save user profile to Firestore after registration.
+      final uc = await _firebaseAuth.createUserWithEmailAndPassword(
+          email: email, password: password);
+      await uc.user?.updateDisplayName(fullName);
       await _saveUserData(
-        user: userCredential.user!,
+        user    : uc.user!,
         fullName: fullName,
-        email: email,
-        method: 'email',
+        email   : email,
+        method  : 'email',
         password: password,
       );
-
-      final user = userCredential.user;
-      if (user != null) {
-        await _saveUserData(
-          user: user,
-          method: 'email',
-          fullName: fullName,
-          email: email,
-          password: password,
-        );
-      }
-      debugPrint('✅ [CreateAccountPage] Email sign-up success: $email');
-
-      if (!mounted) {
-        return;
-      }
-
-      // After successful account creation, go directly to Home screen.
+      if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const HomePage()),
         (route) => false,
       );
-    } on FirebaseAuthException catch (error) {
-      debugPrint(
-        '❌ [CreateAccountPage] Email sign-up Firebase error: ${error.code}',
-      );
-      if (!mounted) {
-        return;
-      }
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message ?? 'Account creation failed.')),
-      );
-    } catch (error) {
-      debugPrint('❌ [CreateAccountPage] Email sign-up failed: $error');
-      if (!mounted) {
-        return;
-      }
+          SnackBar(content: Text(e.message ?? 'Account creation failed.')));
+    } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Account creation failed: $error')),
-      );
+          SnackBar(content: Text('Account creation failed: $e')));
     } finally {
-      if (mounted) {
-        setState(() {
-          _isCreating = false;
-        });
-      }
+      if (mounted) setState(() => _isCreating = false);
     }
   }
 
   Future<void> _signUpWithGoogle() async {
-    debugPrint('🔵 [CreateAccountPage] Google sign-up started');
-    if (_isGoogleLoading) {
-      return;
-    }
-
-    setState(() {
-      _isGoogleLoading = true;
-    });
-
+    if (_isGoogleLoading) return;
+    setState(() => _isGoogleLoading = true);
     try {
-      // Opens Google account selection.
       final account = await _googleSignIn.signIn();
-      if (!mounted) {
-        return;
-      }
-
+      if (!mounted) return;
       if (account == null) {
-        debugPrint('⚠️ [CreateAccountPage] Google sign-up cancelled');
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Google sign-up canceled.')),
-        );
+            const SnackBar(content: Text('Google sign-up canceled.')));
         return;
       }
-
-      // Gets Google auth tokens.
       final googleAuth = await account.authentication;
       if (googleAuth.idToken == null || googleAuth.accessToken == null) {
         throw FirebaseAuthException(
-          code: 'missing-google-token',
+          code   : 'missing-google-token',
           message: 'Google token is missing. Please try again.',
         );
       }
-
-      // Converts Google tokens into Firebase credential and signs in.
       final credential = GoogleAuthProvider.credential(
-        idToken: googleAuth.idToken,
+        idToken    : googleAuth.idToken,
         accessToken: googleAuth.accessToken,
       );
-      final userCredential = await _firebaseAuth.signInWithCredential(
-        credential,
-      );
-
-      final user = userCredential.user;
+      final uc   = await _firebaseAuth.signInWithCredential(credential);
+      final user = uc.user;
       if (user != null) {
         await _saveUserData(
-          user: user,
-          method: 'google',
+          user    : user,
+          method  : 'google',
           fullName: user.displayName ?? '',
-          email: user.email ?? '',
+          email   : user.email ?? '',
           password: '',
         );
       }
-      debugPrint(
-        '✅ [CreateAccountPage] Google sign-up success: ${user?.email ?? account.email}',
-      );
-
-      if (!mounted) {
-        return;
-      }
-
-      // After Google sign-up/sign-in success, go to Home screen.
+      if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const HomePage()),
         (route) => false,
       );
-    } on FirebaseAuthException catch (error) {
-      debugPrint(
-        '❌ [CreateAccountPage] Google sign-up Firebase error: ${error.code}',
-      );
-      if (!mounted) {
-        return;
-      }
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message ?? 'Google sign-up failed.')),
-      );
-    } catch (error) {
-      debugPrint('❌ [CreateAccountPage] Google sign-up failed: $error');
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Google sign-up failed: $error')));
+          SnackBar(content: Text(e.message ?? 'Google sign-up failed.')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Google sign-up failed: $e')));
     } finally {
-      if (mounted) {
-        setState(() {
-          _isGoogleLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isGoogleLoading = false);
     }
   }
 
@@ -264,40 +170,47 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
       Navigator.of(context).pop();
       return;
     }
-
-    Navigator.of(
-      context,
-    ).pushReplacement(MaterialPageRoute(builder: (_) => const LoginPage()));
+    Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const LoginPage()));
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF05050D),
+      backgroundColor: _bg,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 300),
+              constraints: const BoxConstraints(maxWidth: 340),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Align(
-                    alignment: Alignment.center,
-                    child: Image.asset(
-                      'android/assets/logoss.png',
-                      height: 170,
-                      fit: BoxFit.contain,
+                  const SizedBox(height: 20),
+
+                  // ── Logo ──
+                  Center(
+                    child: _neuBox(
+                      borderRadius: 24,
+                      padding: const EdgeInsets.all(16),
+                      child: Image.asset(
+                        'android/assets/logoss.png',
+                        height: 80,
+                        fit: BoxFit.contain,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 20),
+
+                  const SizedBox(height: 22),
+
+                  // ── Headline ──
                   Text(
                     'Get Started',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.lexend(
-                      color: Colors.white,
-                      fontSize: 24,
+                      color     : const Color(0xFF2C2C3E),
+                      fontSize  : 24,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -306,192 +219,197 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
                     'Create your account',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.lexend(
-                      color: Colors.white.withValues(alpha: 0.7),
-                      fontSize: 14,
+                      color     : const Color(0xFF9898A8),
+                      fontSize  : 14,
                       fontWeight: FontWeight.w400,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  _inputField(
-                    controller: _fullNameController,
-                    hintText: 'Full Name',
-                    icon: Icons.person_outline,
+
+                  const SizedBox(height: 24),
+
+                  // ── Full Name ──
+                  _neuInputField(
+                    controller  : _fullNameController,
+                    hintText    : 'Full Name',
+                    icon        : Icons.person_outline_rounded,
                     keyboardType: TextInputType.name,
                   ),
-                  const SizedBox(height: 10),
-                  _inputField(
-                    controller: _emailController,
-                    hintText: 'Email Address',
-                    icon: Icons.email_outlined,
+                  const SizedBox(height: 14),
+
+                  // ── Email ──
+                  _neuInputField(
+                    controller  : _emailController,
+                    hintText    : 'Email Address',
+                    icon        : Icons.alternate_email_rounded,
                     keyboardType: TextInputType.emailAddress,
                   ),
-                  const SizedBox(height: 10),
-                  _inputField(
-                    controller: _passwordController,
-                    hintText: 'Password',
-                    icon: Icons.lock_outline,
+                  const SizedBox(height: 14),
+
+                  // ── Password ──
+                  _neuInputField(
+                    controller : _passwordController,
+                    hintText   : 'Password',
+                    icon       : Icons.lock_outline_rounded,
                     obscureText: !_isPasswordVisible,
-                    trailing: IconButton(
-                      onPressed: () {
-                        setState(() {
-                          _isPasswordVisible = !_isPasswordVisible;
-                        });
-                      },
-                      icon: Icon(
+                    suffix: GestureDetector(
+                      onTap: () => setState(
+                          () => _isPasswordVisible = !_isPasswordVisible),
+                      child: Icon(
                         _isPasswordVisible
                             ? Icons.visibility_off_outlined
                             : Icons.visibility_outlined,
-                        color: Colors.white.withValues(alpha: 0.7),
+                        color: const Color(0xFF9898A8),
+                        size : 20,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  _inputField(
-                    controller: _confirmPasswordController,
-                    hintText: 'Confirm Password',
-                    icon: Icons.lock_outline,
+                  const SizedBox(height: 14),
+
+                  // ── Confirm Password ──
+                  _neuInputField(
+                    controller : _confirmPasswordController,
+                    hintText   : 'Confirm Password',
+                    icon       : Icons.lock_outline_rounded,
                     obscureText: !_isConfirmPasswordVisible,
-                    trailing: IconButton(
-                      onPressed: () {
-                        setState(() {
+                    suffix: GestureDetector(
+                      onTap: () => setState(() =>
                           _isConfirmPasswordVisible =
-                              !_isConfirmPasswordVisible;
-                        });
-                      },
-                      icon: Icon(
+                              !_isConfirmPasswordVisible),
+                      child: Icon(
                         _isConfirmPasswordVisible
                             ? Icons.visibility_off_outlined
                             : Icons.visibility_outlined,
-                        color: Colors.white.withValues(alpha: 0.7),
+                        color: const Color(0xFF9898A8),
+                        size : 20,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 44,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF3AC9FF), Color(0xFF5F2EFF)],
-                          begin: Alignment.centerLeft,
-                          end: Alignment.centerRight,
-                        ),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: ElevatedButton(
-                        onPressed: _isCreating ? null : _createAccountWithEmail,
-                        style: ElevatedButton.styleFrom(
-                          shadowColor: Colors.transparent,
-                          backgroundColor: Colors.transparent,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+
+                  const SizedBox(height: 20),
+
+                  // ── Create Account Button ──
+                  _neuButton(
+                    onTap: _isCreating ? null : _createAccountWithEmail,
+                    child: _isCreating
+                        ? const SizedBox(
+                            width : 22,
+                            height: 22,
+                            child : CircularProgressIndicator(
+                                color: Colors.white, strokeWidth: 2.2))
+                        : Text(
+                            'Create Account',
+                            style: GoogleFonts.lexend(
+                              color        : Colors.white,
+                              fontSize     : 16,
+                              fontWeight   : FontWeight.w600,
+                              letterSpacing: 0.3,
+                            ),
                           ),
-                        ),
-                        child: Text(
-                          _isCreating ? 'CREATING...' : 'CREATE ACCOUNT',
-                          style: GoogleFonts.lexend(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.8,
-                            fontSize: 14,
-                          ),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  // ── OR Divider ──
+                  Row(children: [
+                    const Expanded(child: Divider(color: Color(0xFFD0D0DA))),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Text(
+                        'Or continue with',
+                        style: GoogleFonts.lexend(
+                          color     : const Color(0xFF9898A8),
+                          fontSize  : 12,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
+                    const Expanded(child: Divider(color: Color(0xFFD0D0DA))),
+                  ]),
+
+                  const SizedBox(height: 20),
+
+                  // ── Social Buttons (Google + Facebook) ──
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Expanded(
-                        child: Divider(
-                          color: Colors.cyanAccent.withValues(alpha: 0.6),
-                        ),
+                      // Google
+                      _neuSocialSquare(
+                        onTap: _isGoogleLoading ? null : _signUpWithGoogle,
+                        child: _isGoogleLoading
+                            ? const SizedBox(
+                                width : 20,
+                                height: 20,
+                                child : CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color      : Color(0xFF2C2C3E)))
+                            : ClipOval(
+                                child: Image.network(
+                                  'https://developers.google.com/identity/images/g-logo.png',
+                                  width : 30,
+                                  height: 30,
+                                  fit   : BoxFit.cover,
+                                ),
+                              ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          'OR',
-                          style: GoogleFonts.lexend(
-                            color: Colors.white.withValues(alpha: 0.8),
-                            fontWeight: FontWeight.w600,
-                            fontSize: 12,
+
+                      const SizedBox(width: 20),
+
+                      // Facebook
+                      _neuSocialSquare(
+                        onTap: () {},
+                        child: Container(
+                          width : 33,
+                          height: 33,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF1877F2),
+                            shape: BoxShape.circle,
                           ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Divider(
-                          color: Colors.cyanAccent.withValues(alpha: 0.6),
+                          child: const Center(
+                            child: Text(
+                              'f',
+                              style: TextStyle(
+                                color     : Colors.white,
+                                fontSize  : 22,
+                                fontWeight: FontWeight.w700,
+                                height    : 1.15,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  _socialButton(
-                    leading: ClipOval(
-                      child: SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: Image.network(
-                          'https://developers.google.com/identity/images/g-logo.png',
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
-                    text: _isGoogleLoading
-                        ? 'Signing up with Google...'
-                        : 'Sign up with Google',
-                    onTap: _isGoogleLoading ? null : _signUpWithGoogle,
-                  ),
-                  const SizedBox(height: 10),
-                  _socialButton(
-                    leading: Transform.translate(
-                      offset: const Offset(14, 0),
-                      child: ClipOval(
-                        child: SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: Image.network(
-                            'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b9/2023_Facebook_icon.svg/1024px-2023_Facebook_icon.svg.png',
-                            fit: BoxFit.cover,
+
+                  const SizedBox(height: 25),
+
+                  // ── Already have an account? ──
+                  GestureDetector(
+                    onTap: _goToLogin,
+                    child: Center(
+                      child: RichText(
+                        text: TextSpan(
+                          style: GoogleFonts.lexend(
+                            fontSize  : 14,
+                            color     : const Color(0xFF9898A8),
+                            fontWeight: FontWeight.w400,
                           ),
+                          children: [
+                            const TextSpan(text: 'Already have an account?  '),
+                            TextSpan(
+                              text : 'Sign In',
+                              style: GoogleFonts.lexend(
+                                color     : const Color(0xFF007AFF),
+                                fontWeight: FontWeight.w600,
+                                fontSize  : 14,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    text: '   Continue with Facebook',
-                    onTap: () {},
                   ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Already have an account?',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.lexend(
-                      color: Colors.white.withValues(alpha: 0.6),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _goToLogin,
-                    style:
-                        TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          minimumSize: const Size(0, 0),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ).copyWith(
-                          overlayColor: const WidgetStatePropertyAll(
-                            Colors.transparent,
-                          ),
-                          splashFactory: NoSplash.splashFactory,
-                        ),
-                    child: Text(
-                      'Sign In',
-                      style: GoogleFonts.lexend(
-                        color: const Color(0xFFA540FF),
-                        fontWeight: FontWeight.w600,
-                        fontSize: 18,
-                      ),
-                    ),
-                  ),
+
+                  const SizedBox(height: 24),
                 ],
               ),
             ),
@@ -501,74 +419,159 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
     );
   }
 
-  Widget _inputField({
+  // ── Neumorphic container ──
+  Widget _neuBox({
+    required Widget child,
+    double borderRadius = 16,
+    EdgeInsets padding = const EdgeInsets.all(0),
+  }) {
+    return Container(
+      padding   : padding,
+      decoration: BoxDecoration(
+        color       : _surface,
+        borderRadius: BorderRadius.circular(borderRadius),
+        boxShadow   : [
+          BoxShadow(
+            color     : Colors.white.withOpacity(0.85),
+            blurRadius: 12,
+            offset    : const Offset(-4, -4),
+          ),
+          BoxShadow(
+            color     : const Color(0xFFA8A8B8).withOpacity(0.45),
+            blurRadius: 12,
+            offset    : const Offset(4, 4),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+
+  // ── Neumorphic Input Field ──
+  Widget _neuInputField({
     required TextEditingController controller,
     required String hintText,
     required IconData icon,
     TextInputType keyboardType = TextInputType.text,
     bool obscureText = false,
-    Widget? trailing,
+    Widget? suffix,
   }) {
-    return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
-      obscureText: obscureText,
-      style: GoogleFonts.lexend(
-        color: Colors.white,
-        fontSize: 14,
-        fontWeight: FontWeight.w400,
+    return Container(
+      decoration: BoxDecoration(
+        color       : _surface,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow   : [
+          BoxShadow(
+            color     : Colors.white.withOpacity(0.90),
+            blurRadius: 10,
+            offset    : const Offset(-4, -4),
+          ),
+          BoxShadow(
+            color     : const Color(0xFFA8A8B8).withOpacity(0.40),
+            blurRadius: 10,
+            offset    : const Offset(4, 4),
+          ),
+        ],
       ),
-      decoration: InputDecoration(
-        contentPadding: const EdgeInsets.symmetric(vertical: 12),
-        filled: true,
-        fillColor: const Color(0xFF0A0A1A),
-        hintText: hintText,
-        hintStyle: GoogleFonts.lexend(
-          color: Colors.white.withValues(alpha: 0.45),
-          fontSize: 13,
+      child: TextField(
+        controller  : controller,
+        keyboardType: keyboardType,
+        obscureText : obscureText,
+        style: GoogleFonts.lexend(
+          color     : const Color(0xFF2C2C3E),
+          fontSize  : 15,
           fontWeight: FontWeight.w400,
         ),
-        prefixIcon: Icon(icon, color: Colors.white.withValues(alpha: 0.65)),
-        suffixIcon: trailing,
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF4F78FF)),
+        decoration: InputDecoration(
+          contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18, vertical: 16),
+          filled   : true,
+          fillColor: _surface,
+          hintText : hintText,
+          hintStyle: GoogleFonts.lexend(
+            color     : const Color(0xFFAAAAAB),
+            fontSize  : 14,
+            fontWeight: FontWeight.w300,
+          ),
+          prefixIcon: Icon(icon, color: const Color(0xFF9898A8), size: 20),
+          suffixIcon: suffix != null
+              ? Padding(
+                  padding: const EdgeInsets.only(right: 14),
+                  child  : suffix)
+              : null,
+          suffixIconConstraints:
+              const BoxConstraints(minWidth: 0, minHeight: 0),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide  : BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide  : const BorderSide(
+                color: Color(0xFF007AFF), width: 1.5),
+          ),
         ),
       ),
     );
   }
 
-  Widget _socialButton({
-    IconData? icon,
-    Widget? leading,
-    Color iconColor = Colors.white,
-    required String text,
+  // ── Neumorphic Button ──
+  Widget _neuButton({
+    required Widget child,
     required VoidCallback? onTap,
   }) {
-    return SizedBox(
-      height: 50,
-      child: OutlinedButton.icon(
-        onPressed: onTap,
-        style: OutlinedButton.styleFrom(
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.18)),
-          backgroundColor: const Color(0xFF070712),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height    : 54,
+        decoration: BoxDecoration(
+          color       : const Color(0xFF1C1C2E),
+          borderRadius: BorderRadius.circular(14),
+          boxShadow   : [
+            BoxShadow(
+              color     : Colors.white.withOpacity(0.15),
+              blurRadius: 8,
+              offset    : const Offset(-3, -3),
+            ),
+            BoxShadow(
+              color     : Colors.black.withOpacity(0.40),
+              blurRadius: 14,
+              offset    : const Offset(4, 6),
+            ),
+          ],
         ),
-        icon: leading ?? Icon(icon ?? Icons.circle, color: iconColor, size: 24),
-        label: Text(
-          text,
-          style: GoogleFonts.lexend(
-            color: Colors.white.withValues(alpha: 0.88),
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-          ),
+        child: Center(child: child),
+      ),
+    );
+  }
+
+  // ── Social Button — perfect square ──
+  Widget _neuSocialSquare({
+    required Widget child,
+    required VoidCallback? onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width : 65,
+        height: 65,
+        decoration: BoxDecoration(
+          color       : const Color(0xFFEEEEF4),
+          borderRadius: BorderRadius.circular(15),
+          boxShadow   : [
+            BoxShadow(
+              color     : Colors.white.withOpacity(0.95),
+              blurRadius: 10,
+              offset    : const Offset(-4, -4),
+            ),
+            BoxShadow(
+              color     : const Color(0xFFB0B0C4).withOpacity(0.55),
+              blurRadius: 10,
+              offset    : const Offset(4, 4),
+            ),
+          ],
         ),
+        child: Center(child: child),
       ),
     );
   }
