@@ -2,7 +2,7 @@ import 'dart:io';
 import 'package:beatrhyz/bottomsheet/discover_page.dart';
 import 'package:beatrhyz/bottomsheet/playing.dart';
 import 'package:beatrhyz/bottomsheet/library.dart';
-import 'package:beatrhyz/bottomsheet/playlist_page.dart';
+import 'package:beatrhyz/bottomsheet/my_music.dart';
 import 'package:beatrhyz/drawer/account_information.dart';
 import 'package:beatrhyz/drawer/app_preference.dart';
 import 'package:beatrhyz/drawer/help_support.dart';
@@ -39,7 +39,12 @@ class _HomePageState extends State<HomePage> {
   String _albumArt   = 'android/assets/neelothi.png';
 
   // ── Single AudioPlayer — created once, never disposed on tab switch ──
-  final AudioPlayer _audioPlayer = AudioPlayer();
+  final AudioPlayer _audioPlayer = AudioPlayer(
+    // ── handleAudioSessionActivation: false ──
+    // just_audio won't auto resume when audio focus comes back
+    // Reel pause pannidu veliya vantha → song stay paused ✅
+    handleAudioSessionActivation: false,
+  );
   bool _playerReady = false;
 
   // ── Palette ──
@@ -72,39 +77,50 @@ class _HomePageState extends State<HomePage> {
           flags      : AndroidAudioFlags.none,
           usage      : AndroidAudioUsage.media,
         ),
-        // ── Key — keeps audio playing when screen off / app backgrounded ──
+        // ── gain (not gainTransient) — so we get proper focus loss events ──
         androidAudioFocusGainType : AndroidAudioFocusGainType.gain,
-        androidWillPauseWhenDucked: true,
+        androidWillPauseWhenDucked: false, // we handle everything manually
       ));
 
-      // ── Pause on phone call / headphone unplug ──
+      // ── Interruption = any other app takes audio focus (reels/video/call) ──
+      // PAUSE when interrupted — NEVER auto resume
+      // Reel pause pannidu veliya vantha → Android focus back kudukum
+      // But we stay paused — user must press play manually
       session.interruptionEventStream.listen((event) {
         if (event.begin) {
+          // ── Focus lost — pause immediately ──
           _audioPlayer.pause();
-        } else {
-          switch (event.type) {
-            case AudioInterruptionType.pause:
-            case AudioInterruptionType.duck:
-              _audioPlayer.play();
-              break;
-            case AudioInterruptionType.unknown:
-              break;
-          }
         }
+        // ── Focus regained (reel paused/exited) — DO NOTHING ──
+        // No auto play — user manually press play
       });
+
+      // ── Headphone unplug — pause ──
       session.becomingNoisyEventStream.listen((_) => _audioPlayer.pause());
+
     } catch (e) {
       debugPrint('⚠️ [HomePage] Audio session setup failed: $e');
     }
   }
 
-  // ── Load song into player ──
+  // ── Load song — supports asset path AND local file path ──
   Future<void> _loadSong(String asset) async {
     try {
       if (mounted) setState(() => _playerReady = false);
 
-      if (asset.endsWith('.mpeg') || asset.endsWith('.ogg')) {
-        // ── .mpeg → copy to temp .mp3 so ExoPlayer reads it ──
+      if (asset.startsWith('/storage/') ||
+          asset.startsWith('/sdcard/')  ||
+          asset.startsWith('file://')   ||
+          asset.startsWith('content://')) {
+        // ── Local device file — use setFilePath / URI ──
+        if (asset.startsWith('content://')) {
+          await _audioPlayer.setAudioSource(
+              AudioSource.uri(Uri.parse(asset)));
+        } else {
+          await _audioPlayer.setFilePath(asset); // absolute path
+        }
+      } else if (asset.endsWith('.mpeg') || asset.endsWith('.ogg')) {
+        // ── .mpeg asset → copy to temp .mp3 ──
         final data  = await rootBundle.load(asset);
         final bytes = data.buffer.asUint8List();
         final dir   = await getTemporaryDirectory();
@@ -112,7 +128,7 @@ class _HomePageState extends State<HomePage> {
         await file.writeAsBytes(bytes);
         await _audioPlayer.setFilePath(file.path);
       } else {
-        // ── .mp3 / .m4a — load directly ──
+        // ── Flutter asset (.mp3 in android/assets/) ──
         await _audioPlayer.setAsset(asset);
       }
 
@@ -178,8 +194,15 @@ class _HomePageState extends State<HomePage> {
           onSongTap: _playSong,
         );
       case 1:
-        return PlaylistPage(
-          surface: _surface, dark: _dark, muted: _muted, accent: _accent,
+        return MyMusicPage(
+          key         : const ValueKey('mymusic'),
+          surface     : _surface,
+          dark        : _dark,
+          muted       : _muted,
+          accent      : _accent,
+          onSongTap   : _playSong,
+          player      : _audioPlayer,   // ── shared player ──
+          currentAsset: _audioAsset,    // ── currently playing path ──
         );
       case 2:
         // ── Pass shared player — NOT creating new player inside ──
@@ -215,7 +238,7 @@ class _HomePageState extends State<HomePage> {
   String get _pageTitle {
     switch (_currentNavIndex) {
       case 0: return 'DISCOVER';
-      case 1: return 'PLAYLIST';
+      case 1: return 'MY MUSIC';
       case 2: return 'NOW PLAYING';
       case 3: return 'LIBRARY';
       default: return 'DISCOVER';
@@ -340,14 +363,164 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
 
-      // ── Body ──
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 250),
-        child: _currentPage,
+      // ── Body + Mini Player overlay ──
+      body: Stack(
+        children: [
+          // ── Main page content ──
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            child: _currentPage,
+          ),
+
+          // ── Mini Player — show on all pages except Playing tab ──
+          if (_currentNavIndex != 2 && _playerReady)
+            Positioned(
+              left  : 12,
+              right : 12,
+              bottom: 8,
+              child : _buildMiniPlayer(),
+            ),
+        ],
       ),
 
       // ── Bottom Nav ──
       bottomNavigationBar: _buildBottomNav(),
+    );
+  }
+
+  // ── Mini Player — attractive floating card ──
+  Widget _buildMiniPlayer() {
+    return StreamBuilder<PlayerState>(
+      stream : _audioPlayer.playerStateStream,
+      builder: (_, snap) {
+        final playing = snap.data?.playing ?? false;
+
+        return GestureDetector(
+          onTap: () => setState(() => _currentNavIndex = 2),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              // ── Dark gradient background ──
+              gradient: const LinearGradient(
+                colors: [Color.fromARGB(255, 116, 116, 251), Color.fromARGB(255, 128, 107, 224)],
+                begin : Alignment.centerLeft,
+                end   : Alignment.centerRight,
+              ),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow   : [
+                // ── Deep shadow ──
+                BoxShadow(
+                  color     : const Color(0xFF6060A0).withOpacity(0.35),
+                  blurRadius: 20,
+                  offset    : const Offset(0, 8),
+                ),
+                BoxShadow(
+                  color     : Colors.black.withOpacity(0.18),
+                  blurRadius: 12,
+                  offset    : const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(children: [
+
+              // ── Album art ──
+              Container(
+                width : 44, height: 44,
+                decoration: BoxDecoration(
+                  color       : _accent.withOpacity(0.25),
+                  borderRadius: BorderRadius.circular(12),
+                  border      : Border.all(
+                      color: Colors.white.withOpacity(0.15), width: 1),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: _albumArt.isNotEmpty
+                      ? Image.asset(_albumArt,
+                          fit         : BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Icon(
+                              Icons.music_note_rounded,
+                              color: Colors.white70, size: 22))
+                      : Icon(Icons.music_note_rounded,
+                          color: Colors.white70, size: 22),
+                ),
+              ),
+
+              const SizedBox(width: 12),
+
+              // ── Song title + artist ──
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize      : MainAxisSize.min,
+                  children: [
+                    Text(
+                      _songTitle,
+                      maxLines : 1,
+                      overflow : TextOverflow.ellipsis,
+                      style    : GoogleFonts.lexend(
+                        color     : Colors.white,
+                        fontSize  : 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _songArtist,
+                      maxLines : 1,
+                      overflow : TextOverflow.ellipsis,
+                      style    : GoogleFonts.lexend(
+                          color    : Colors.white60,
+                          fontSize : 11),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(width: 8),
+
+              // ── Play / Pause button ──
+              GestureDetector(
+                onTap: () => playing
+                    ? _audioPlayer.pause()
+                    : _audioPlayer.play(),
+                child: Container(
+                  width : 38, height: 38,
+                  decoration: BoxDecoration(
+                    color : Colors.white.withOpacity(0.12),
+                    shape : BoxShape.circle,
+                    border: Border.all(
+                        color: Colors.white.withOpacity(0.20), width: 1),
+                  ),
+                  child: Icon(
+                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size : 20,
+                  ),
+                ),
+              ),
+
+              const SizedBox(width: 8),
+
+              // ── Next button ──
+              GestureDetector(
+                onTap: () => _audioPlayer.seek(
+                    _audioPlayer.duration ?? Duration.zero),
+                child: Container(
+                  width : 38, height: 38,
+                  decoration: BoxDecoration(
+                    color : Colors.white.withOpacity(0.12),
+                    shape : BoxShape.circle,
+                    border: Border.all(
+                        color: Colors.white.withOpacity(0.20), width: 1),
+                  ),
+                  child: const Icon(Icons.skip_next_rounded,
+                      color: Colors.white, size: 20),
+                ),
+              ),
+            ]),
+          ),
+        );
+      },
     );
   }
 
@@ -370,7 +543,7 @@ class _HomePageState extends State<HomePage> {
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
             _navItem(0, Icons.explore_rounded,       Icons.explore_outlined,       'Discover'),
-            _navItem(1, Icons.queue_music_rounded,   Icons.queue_music_outlined,   'Playlist'),
+            _navItem(1, Icons.music_note_rounded,    Icons.music_note_outlined,    'My Music'),
             _navItem(2, Icons.graphic_eq_rounded,    Icons.graphic_eq_outlined,    'Playing'),
             _navItem(3, Icons.library_music_rounded, Icons.library_music_outlined, 'Library'),
           ],

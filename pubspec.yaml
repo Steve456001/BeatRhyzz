@@ -55,7 +55,8 @@ dependencies:
   just_audio: ^0.9.40
   audio_session: ^0.1.21
   path_provider: ^2.1.2
-
+  # on_audio_query: ^2.9.0      # ← downgraded
+  permission_handler: ^11.3.1
 
 
 dev_dependencies:

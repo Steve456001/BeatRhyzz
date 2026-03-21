@@ -56,6 +56,23 @@ class _NowPlayingPageState extends State<NowPlayingPage>
 
     // ── If already playing, start rotation immediately ──
     if (widget.player.playing) _rotateCtrl.repeat();
+
+    // ── DO NOT auto play on page open ──
+    // Only play when user taps a song (handled in didUpdateWidget)
+  }
+
+  @override
+  void didUpdateWidget(NowPlayingPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // ── New song tapped (audioAsset changed) + playerReady → auto play ──
+    final songChanged = oldWidget.audioAsset != widget.audioAsset;
+    if (songChanged && widget.playerReady && !widget.player.playing) {
+      widget.player.play();
+    }
+    // ── Same song, playerReady false→true (just loaded) + song was tapped ──
+    if (!oldWidget.playerReady && widget.playerReady && songChanged) {
+      widget.player.play();
+    }
   }
 
   @override
