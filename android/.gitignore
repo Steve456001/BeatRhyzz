@@ -76,6 +76,7 @@ backend/pom.xml.versionsBackup
 backend/dependency-reduced-pom.xml
 CrewPlay-Java-Backend
 Back-end-megaacv
+
 # ==================================
 # IDE SPECIFIC
 # ==================================
@@ -131,6 +132,7 @@ Desktop.ini
 !**/*.env.example
 backend/.env
 backend/*.env
+
 # Compile-time config (--dart-define-from-file)
 config.json
 debug_info/
@@ -172,6 +174,24 @@ android/key.properties
 android/**/key.properties
 **/google-services*.json
 **/GoogleService-Info*.plist
+
+# ==================================
+# LARGE MEDIA ASSETS (git push timeout aagaathu)
+# ==================================
+
+# Audio files
+android/assets/music/*.mp3
+android/assets/music/*.mpeg
+android/assets/music/*.m4a
+android/assets/music/*.aac
+android/assets/music/*.ogg
+android/assets/music/*.wav
+
+# Image assets
+android/assets/*.png
+android/assets/*.jpeg
+android/assets/*.jpg
+android/assets/*.webp
 
 # ==================================
 # MISC
