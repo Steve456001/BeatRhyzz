@@ -16,8 +16,10 @@ class MyMusicPage extends StatefulWidget {
     required this.onSongTap,
     required this.player,
     required this.currentAsset,
+    this.isDark = false,
   });
   final Color surface, dark, muted, accent;
+  final bool  isDark;
   final AudioPlayer player;
   final String currentAsset;
   final void Function(Map<String, String> song) onSongTap;
@@ -40,7 +42,6 @@ class _MyMusicPageState extends State<MyMusicPage> {
   @override
   void initState() {
     super.initState();
-    // ── No default expanded folder — all collapsed on open ──
     _loadFromCacheThenScan();
   }
 
@@ -78,10 +79,7 @@ class _MyMusicPageState extends State<MyMusicPage> {
             .map((e) => e.cast<String, String>())
             .toList();
         if (mounted && list.isNotEmpty) {
-          setState(() {
-            _songs = list;
-            _loading = false;
-          });
+          setState(() { _songs = list; _loading = false; });
         }
       }
     } catch (e) {
@@ -108,10 +106,7 @@ class _MyMusicPageState extends State<MyMusicPage> {
         await _scanMusicFiles();
       } else {
         if (mounted && _songs.isEmpty) {
-          setState(() {
-            _loading = false;
-            _permDenied = true;
-          });
+          setState(() { _loading = false; _permDenied = true; });
         } else {
           if (mounted) setState(() => _loading = false);
         }
@@ -131,6 +126,7 @@ class _MyMusicPageState extends State<MyMusicPage> {
       '/sdcard/Music',
       '/sdcard/Download',
     ];
+
     for (final dirPath in dirs) {
       final dir = Directory(dirPath);
       if (!await dir.exists()) continue;
@@ -138,25 +134,21 @@ class _MyMusicPageState extends State<MyMusicPage> {
         await for (final entity in dir.list(recursive: true)) {
           if (entity is File) {
             final path = entity.path.toLowerCase();
-            if (path.endsWith('.mp3') ||
-                path.endsWith('.m4a') ||
-                path.endsWith('.aac') ||
-                path.endsWith('.flac') ||
-                path.endsWith('.ogg') ||
-                path.endsWith('.wav')) {
-              final name = entity.path.split('/').last;
-              final title = name.contains('.')
-                  ? name.substring(0, name.lastIndexOf('.'))
-                  : name;
+            if (path.endsWith('.mp3') || path.endsWith('.m4a') ||
+                path.endsWith('.aac') || path.endsWith('.flac') ||
+                path.endsWith('.ogg') || path.endsWith('.wav')) {
+              final name   = entity.path.split('/').last;
+              final title  = name.contains('.')
+                  ? name.substring(0, name.lastIndexOf('.')) : name;
               if (title.startsWith('.')) continue;
               final folder = entity.path.split('/').reversed.skip(1).first;
               found.add({
-                'title': title,
-                'artist': 'Local Music',
+                'title'     : title,
+                'artist'    : 'Local Music',
                 'audioAsset': entity.path,
-                'albumArt': '',
-                'path': entity.path,
-                'folder': folder,
+                'albumArt'  : '',
+                'path'      : entity.path,
+                'folder'    : folder,
               });
             }
           }
@@ -165,15 +157,28 @@ class _MyMusicPageState extends State<MyMusicPage> {
         debugPrint('⚠️ [MyMusic] Scan error: $e');
       }
     }
-    found.sort(
-      (a, b) => a['title']!.toLowerCase().compareTo(b['title']!.toLowerCase()),
-    );
-    if (found.isNotEmpty) await _saveCache(found);
-    if (mounted)
-      setState(() {
-        _songs = found;
-        _loading = false;
-      });
+
+    found.sort((a, b) =>
+        a['title']!.toLowerCase().compareTo(b['title']!.toLowerCase()));
+
+    final seenPaths = <String>{};
+    final seenKeys  = <String>{};
+    final deduped   = <Map<String, String>>[];
+
+    for (final song in found) {
+      final rawPath = song['audioAsset']!;
+      String canonical = rawPath;
+      try { canonical = await File(rawPath).resolveSymbolicLinks(); } catch (_) {}
+      if (!seenPaths.add(canonical)) continue;
+      int fileSize = 0;
+      try { fileSize = await File(rawPath).length(); } catch (_) {}
+      final key = '${song['title']!.toLowerCase()}|$fileSize';
+      if (!seenKeys.add(key)) continue;
+      deduped.add(song);
+    }
+
+    if (deduped.isNotEmpty) await _saveCache(deduped);
+    if (mounted) setState(() { _songs = deduped; _loading = false; });
   }
 
   Map<String, List<Map<String, String>>> get _grouped {
@@ -187,38 +192,41 @@ class _MyMusicPageState extends State<MyMusicPage> {
     return groups;
   }
 
-  // ── Single tap handler for both container + icon ──
   void _handleSongTap(Map<String, String> song) {
     final isCurrent = song['audioAsset'] == widget.currentAsset;
     if (isCurrent) {
-      // ── Same song → toggle play/pause ──
       widget.player.playing ? widget.player.pause() : widget.player.play();
     } else {
-      // ── Different song → load + navigate to playing page ──
       widget.onSongTap(song);
     }
+  }
+
+  // ── Shadow helper — empty in dark mode ──
+  List<BoxShadow> _neu({double blur = 8, double offset = 3}) {
+    if (widget.isDark) return [];
+    return [
+      BoxShadow(color: Colors.white.withOpacity(0.92),
+          blurRadius: blur, offset: Offset(-offset, -offset)),
+      BoxShadow(color: const Color(0xFFA8A8B8).withOpacity(0.38),
+          blurRadius: blur, offset: Offset(offset, offset)),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final surface = widget.surface;
-    final dark = widget.dark;
-    final muted = widget.muted;
-    final accent = widget.accent;
+    final dark    = widget.dark;
+    final muted   = widget.muted;
+    final accent  = widget.accent;
 
     if (_loading) {
       return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircularProgressIndicator(color: accent),
-            const SizedBox(height: 14),
-            Text(
-              'Scanning music...',
-              style: GoogleFonts.lexend(color: muted, fontSize: 13),
-            ),
-          ],
-        ),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          CircularProgressIndicator(color: accent),
+          const SizedBox(height: 14),
+          Text('Scanning music...',
+              style: GoogleFonts.lexend(color: muted, fontSize: 13)),
+        ]),
       );
     }
 
@@ -226,63 +234,38 @@ class _MyMusicPageState extends State<MyMusicPage> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.music_off_rounded, color: muted, size: 56),
-              const SizedBox(height: 16),
-              Text(
-                'Storage permission needed',
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(Icons.music_off_rounded, color: muted, size: 56),
+            const SizedBox(height: 16),
+            Text('Storage permission needed',
                 style: GoogleFonts.lexend(
-                  color: dark,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Allow BeatRhyz to access your music files',
+                    color: dark, fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Text('Allow BeatRhyz to access your music files',
                 textAlign: TextAlign.center,
-                style: GoogleFonts.lexend(color: muted, fontSize: 13),
-              ),
-              const SizedBox(height: 24),
-              GestureDetector(
-                onTap: () async {
-                  await openAppSettings();
-                  setState(() {
-                    _loading = true;
-                    _permDenied = false;
-                  });
-                  await _requestPermAndScan();
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1C1C2E),
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(
-                        color: accent.withOpacity(0.20),
-                        blurRadius: 14,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Text(
-                    'Open Settings',
-                    style: GoogleFonts.lexend(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                style: GoogleFonts.lexend(color: muted, fontSize: 13)),
+            const SizedBox(height: 24),
+            GestureDetector(
+              onTap: () async {
+                await openAppSettings();
+                setState(() { _loading = true; _permDenied = false; });
+                await _requestPermAndScan();
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1C1C2E),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [BoxShadow(color: accent.withOpacity(0.20),
+                      blurRadius: 14, offset: const Offset(0, 4))],
                 ),
+                child: Text('Open Settings',
+                    style: GoogleFonts.lexend(
+                        color: Colors.white, fontSize: 14,
+                        fontWeight: FontWeight.w600)),
               ),
-            ],
-          ),
+            ),
+          ]),
         ),
       );
     }
@@ -291,71 +274,37 @@ class _MyMusicPageState extends State<MyMusicPage> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.library_music_outlined, color: muted, size: 56),
-              const SizedBox(height: 14),
-              Text(
-                'No music found',
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(Icons.library_music_outlined, color: muted, size: 56),
+            const SizedBox(height: 14),
+            Text('No music found',
                 style: GoogleFonts.lexend(
-                  color: dark,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Add mp3 files to Music or Download folder',
+                    color: dark, fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            Text('Add mp3 files to Music or Download folder',
                 textAlign: TextAlign.center,
-                style: GoogleFonts.lexend(color: muted, fontSize: 13),
-              ),
-              const SizedBox(height: 20),
-              GestureDetector(
-                onTap: () {
-                  setState(() => _loading = true);
-                  _scanMusicFiles();
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: surface,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.white.withOpacity(0.90),
-                        blurRadius: 8,
-                        offset: const Offset(-3, -3),
-                      ),
-                      BoxShadow(
-                        color: const Color(0xFFA8A8B8).withOpacity(0.35),
-                        blurRadius: 8,
-                        offset: const Offset(3, 3),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.refresh_rounded, color: accent, size: 18),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Refresh',
-                        style: GoogleFonts.lexend(
-                          color: accent,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
+                style: GoogleFonts.lexend(color: muted, fontSize: 13)),
+            const SizedBox(height: 20),
+            GestureDetector(
+              onTap: () { setState(() => _loading = true); _scanMusicFiles(); },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                decoration: BoxDecoration(
+                  color: surface,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: _neu(),
                 ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.refresh_rounded, color: accent, size: 18),
+                  const SizedBox(width: 6),
+                  Text('Refresh',
+                      style: GoogleFonts.lexend(
+                          color: accent, fontSize: 13,
+                          fontWeight: FontWeight.w600)),
+                ]),
               ),
-            ],
-          ),
+            ),
+          ]),
         ),
       );
     }
@@ -364,272 +313,174 @@ class _MyMusicPageState extends State<MyMusicPage> {
       stream: widget.player.playerStateStream,
       builder: (_, snap) {
         final isPlaying = snap.data?.playing ?? false;
-        final grouped = _grouped;
-        final folders = grouped.keys.toList();
+        final grouped   = _grouped;
+        final folders   = grouped.keys.toList();
 
-        return Column(
-          children: [
-            // ── Header ──
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-              child: Row(
-                children: [
-                  Text(
-                    'My Music',
+        return Column(children: [
+          // ── Header ──
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+            child: Row(children: [
+              Text('My Music',
+                  style: GoogleFonts.lexend(
+                      color: dark, fontSize: 16, fontWeight: FontWeight.w700)),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: accent.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text('${_songs.length} songs',
                     style: GoogleFonts.lexend(
-                      color: dark,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: accent.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '${_songs.length} songs',
-                      style: GoogleFonts.lexend(
-                        color: accent,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: () {
-                      setState(() => _loading = true);
-                      _scanMusicFiles();
-                    },
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: surface,
-                        borderRadius: BorderRadius.circular(10),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.white.withOpacity(0.90),
-                            blurRadius: 6,
-                            offset: const Offset(-2, -2),
-                          ),
-                          BoxShadow(
-                            color: const Color(0xFFA8A8B8).withOpacity(0.35),
-                            blurRadius: 6,
-                            offset: const Offset(2, 2),
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        Icons.refresh_rounded,
-                        color: accent,
-                        size: 16,
-                      ),
-                    ),
-                  ),
-                ],
+                        color: accent, fontSize: 11, fontWeight: FontWeight.w600)),
               ),
-            ),
+              const SizedBox(width: 8),
+              GestureDetector(
+                onTap: () { setState(() => _loading = true); _scanMusicFiles(); },
+                child: Container(
+                  width: 32, height: 32,
+                  decoration: BoxDecoration(
+                    color: surface,
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: _neu(blur: 6, offset: 2),
+                  ),
+                  child: Icon(Icons.refresh_rounded, color: accent, size: 16),
+                ),
+              ),
+            ]),
+          ),
 
-            Expanded(
-              child: ListView.builder(
-                controller: _scrollCtrl,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 160),
-                itemCount: folders.length,
-                itemBuilder: (_, fi) {
-                  final folderName = folders[fi];
-                  final songs = grouped[folderName]!;
-                  final isExpanded = _expandedFolders.contains(folderName);
-                  _folderKeys.putIfAbsent(folderName, () => GlobalKey());
+          Expanded(
+            child: ListView.builder(
+              controller: _scrollCtrl,
+              padding   : const EdgeInsets.fromLTRB(16, 0, 16, 160),
+              itemCount : folders.length,
+              itemBuilder: (_, fi) {
+                final folderName = folders[fi];
+                final songs      = grouped[folderName]!;
+                final isExpanded = _expandedFolders.contains(folderName);
+                _folderKeys.putIfAbsent(folderName, () => GlobalKey());
 
-                  IconData folderIcon = Icons.folder_rounded;
-                  if (folderName == 'All Songs')
-                    folderIcon = Icons.library_music_rounded;
-                  else if (folderName.toLowerCase().contains('download'))
-                    folderIcon = Icons.download_rounded;
-                  else if (folderName.toLowerCase().contains('telegram'))
-                    folderIcon = Icons.send_rounded;
-                  else if (folderName.toLowerCase().contains('whatsapp'))
-                    folderIcon = Icons.message_rounded;
-                  else if (folderName.toLowerCase().contains('music'))
-                    folderIcon = Icons.music_note_rounded;
+                IconData folderIcon = Icons.folder_rounded;
+                if (folderName == 'All Songs')
+                  folderIcon = Icons.library_music_rounded;
+                else if (folderName.toLowerCase().contains('download'))
+                  folderIcon = Icons.download_rounded;
+                else if (folderName.toLowerCase().contains('telegram'))
+                  folderIcon = Icons.send_rounded;
+                else if (folderName.toLowerCase().contains('whatsapp'))
+                  folderIcon = Icons.message_rounded;
+                else if (folderName.toLowerCase().contains('music'))
+                  folderIcon = Icons.music_note_rounded;
 
-                  return Container(
-                    key: _folderKeys[folderName],
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: surface,
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.white.withOpacity(0.92),
-                          blurRadius: 10,
-                          offset: const Offset(-4, -4),
-                        ),
-                        BoxShadow(
-                          color: const Color(0xFFA8A8B8).withOpacity(0.38),
-                          blurRadius: 10,
-                          offset: const Offset(4, 4),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      children: [
-                        // ── Folder header ──
-                        GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              isExpanded
-                                  ? _expandedFolders.remove(folderName)
-                                  : _expandedFolders.add(folderName);
-                            });
-                            if (!isExpanded) _scrollToFolder(folderName);
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
+                return Container(
+                  key   : _folderKeys[folderName],
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color       : surface,
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow   : _neu(blur: 10, offset: 4),
+                  ),
+                  child: Column(children: [
+                    GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          isExpanded
+                              ? _expandedFolders.remove(folderName)
+                              : _expandedFolders.add(folderName);
+                        });
+                        if (!isExpanded) _scrollToFolder(folderName);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 12),
+                        child: Row(children: [
+                          Container(
+                            width: 40, height: 40,
+                            decoration: BoxDecoration(
+                              color: accent.withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(10),
+                              boxShadow: _neu(blur: 6, offset: 2),
                             ),
-                            child: Row(
+                            child: Icon(folderIcon, color: accent, size: 20),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    color: accent.withOpacity(0.12),
-                                    borderRadius: BorderRadius.circular(10),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.white.withOpacity(0.90),
-                                        blurRadius: 6,
-                                        offset: const Offset(-2, -2),
-                                      ),
-                                      BoxShadow(
-                                        color: const Color(
-                                          0xFFA8A8B8,
-                                        ).withOpacity(0.35),
-                                        blurRadius: 6,
-                                        offset: const Offset(2, 2),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Icon(
-                                    folderIcon,
-                                    color: accent,
-                                    size: 20,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        folderName,
-                                        style: GoogleFonts.lexend(
-                                          color: dark,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${songs.length} songs',
-                                        style: GoogleFonts.lexend(
-                                          color: muted,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                AnimatedRotation(
-                                  turns: isExpanded ? 0.5 : 0,
-                                  duration: const Duration(milliseconds: 200),
-                                  child: Icon(
-                                    Icons.keyboard_arrow_down_rounded,
-                                    color: muted,
-                                    size: 22,
-                                  ),
-                                ),
+                                Text(folderName,
+                                    style: GoogleFonts.lexend(
+                                        color: dark, fontSize: 14,
+                                        fontWeight: FontWeight.w700)),
+                                Text('${songs.length} songs',
+                                    style: GoogleFonts.lexend(
+                                        color: muted, fontSize: 11)),
                               ],
                             ),
                           ),
-                        ),
-
-                        AnimatedCrossFade(
-                          duration: const Duration(milliseconds: 200),
-                          crossFadeState: isExpanded
-                              ? CrossFadeState.showFirst
-                              : CrossFadeState.showSecond,
-                          firstChild: Column(
-                            children: [
-                              const Divider(
-                                color: Color(0xFFD0D0DA),
-                                height: 1,
-                                indent: 14,
-                                endIndent: 14,
-                              ),
-                              const SizedBox(height: 6),
-                              ...songs.map((song) {
-                                final isCurrent =
-                                    song['audioAsset'] == widget.currentAsset;
-                                final showPause = isCurrent && isPlaying;
-                                return _songTile(
-                                  song: song,
-                                  surface: surface,
-                                  dark: dark,
-                                  muted: muted,
-                                  accent: accent,
-                                  isCurrent: isCurrent,
-                                  showPause: showPause,
-                                );
-                              }),
-                              const SizedBox(height: 6),
-                            ],
+                          AnimatedRotation(
+                            turns   : isExpanded ? 0.5 : 0,
+                            duration: const Duration(milliseconds: 200),
+                            child   : Icon(Icons.keyboard_arrow_down_rounded,
+                                color: muted, size: 22),
                           ),
-                          secondChild: const SizedBox.shrink(),
-                        ),
-                      ],
+                        ]),
+                      ),
                     ),
-                  );
-                },
-              ),
+
+                    AnimatedCrossFade(
+                      duration      : const Duration(milliseconds: 200),
+                      crossFadeState: isExpanded
+                          ? CrossFadeState.showFirst
+                          : CrossFadeState.showSecond,
+                      firstChild: Column(children: [
+                        Divider(
+                          color: widget.isDark
+                              ? const Color(0xFF2C2C3E)
+                              : const Color(0xFFD0D0DA),
+                          height: 1, indent: 14, endIndent: 14),
+                        const SizedBox(height: 6),
+                        ...songs.map((song) {
+                          final isCurrent =
+                              song['audioAsset'] == widget.currentAsset;
+                          return _songTile(
+                            song     : song,
+                            isCurrent: isCurrent,
+                            showPause: isCurrent && isPlaying,
+                          );
+                        }),
+                        const SizedBox(height: 6),
+                      ]),
+                      secondChild: const SizedBox.shrink(),
+                    ),
+                  ]),
+                );
+              },
             ),
-          ],
-        );
+          ),
+        ]);
       },
     );
   }
 
   Widget _songTile({
     required Map<String, String> song,
-    required Color surface,
-    required Color dark,
-    required Color muted,
-    required Color accent,
-    required bool isCurrent,
-    required bool showPause,
-  }) {
-    return _AnimatedSongTile(
-      song: song,
-      dark: dark,
-      muted: muted,
-      accent: accent,
-      isCurrent: isCurrent,
-      showPause: showPause,
-      onTap: () => _handleSongTap(song),
-    );
-  }
+    required bool  isCurrent,
+    required bool  showPause,
+  }) =>
+      _AnimatedSongTile(
+        song     : song,
+        dark     : widget.dark,
+        muted    : widget.muted,
+        accent   : widget.accent,
+        isCurrent: isCurrent,
+        showPause: showPause,
+        onTap    : () => _handleSongTap(song),
+      );
 }
 
-// ── Animated tile — scales down on tap then back up ──
 class _AnimatedSongTile extends StatefulWidget {
   const _AnimatedSongTile({
     required this.song,
@@ -641,8 +492,8 @@ class _AnimatedSongTile extends StatefulWidget {
     required this.onTap,
   });
   final Map<String, String> song;
-  final Color dark, muted, accent;
-  final bool isCurrent, showPause;
+  final Color        dark, muted, accent;
+  final bool         isCurrent, showPause;
   final VoidCallback onTap;
 
   @override
@@ -652,122 +503,84 @@ class _AnimatedSongTile extends StatefulWidget {
 class _AnimatedSongTileState extends State<_AnimatedSongTile>
     with SingleTickerProviderStateMixin {
   late AnimationController _ctrl;
-  late Animation<double> _scale;
+  late Animation<double>   _scale;
 
   @override
   void initState() {
     super.initState();
     _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 100),
-    );
-    _scale = Tween<double>(
-      begin: 1.0,
-      end: 0.96,
-    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
+        vsync: this, duration: const Duration(milliseconds: 100));
+    _scale = Tween<double>(begin: 1.0, end: 0.96)
+        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
   }
 
   @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
+  void dispose() { _ctrl.dispose(); super.dispose(); }
 
   void _onTapDown(_) => _ctrl.forward();
-  void _onTapUp(_) {
-    _ctrl.reverse();
-    widget.onTap();
-  }
-
+  void _onTapUp(_)   { _ctrl.reverse(); widget.onTap(); }
   void _onTapCancel() => _ctrl.reverse();
 
   @override
   Widget build(BuildContext context) {
-    final accent = widget.accent;
-    final dark = widget.dark;
-    final muted = widget.muted;
-    final isCurrent = widget.isCurrent;
-    final showPause = widget.showPause;
-    final song = widget.song;
-
     return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: _onTapDown,
-      onTapUp: _onTapUp,
+      behavior   : HitTestBehavior.opaque,
+      onTapDown  : _onTapDown,
+      onTapUp    : _onTapUp,
       onTapCancel: _onTapCancel,
       child: AnimatedBuilder(
         animation: _scale,
-        builder: (_, child) =>
+        builder  : (_, child) =>
             Transform.scale(scale: _scale.value, child: child),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
-          child: Row(
-            children: [
-              // ── Left icon ──
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: accent.withOpacity(0.10),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  isCurrent
-                      ? Icons.graphic_eq_rounded
-                      : Icons.music_note_rounded,
-                  color: accent,
-                  size: 20,
-                ),
+          child: Row(children: [
+            Container(
+              width: 42, height: 42,
+              decoration: BoxDecoration(
+                color       : widget.accent.withOpacity(0.10),
+                borderRadius: BorderRadius.circular(10),
               ),
-
-              const SizedBox(width: 10),
-
-              // ── Title ──
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      song['title'] ?? '',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+              child: Icon(
+                widget.isCurrent
+                    ? Icons.graphic_eq_rounded
+                    : Icons.music_note_rounded,
+                color: widget.accent, size: 20,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(widget.song['title'] ?? '',
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.lexend(
-                        color: dark,
-                        fontSize: 13,
-                        fontWeight: isCurrent
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                      ),
-                    ),
-                    if (isCurrent)
-                      Text(
-                        'Now Playing',
+                          color     : widget.dark,
+                          fontSize  : 13,
+                          fontWeight: widget.isCurrent
+                              ? FontWeight.w700 : FontWeight.w500)),
+                  if (widget.isCurrent)
+                    Text('Now Playing',
                         style: GoogleFonts.lexend(
-                          color: accent,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                  ],
-                ),
+                            color: widget.accent, fontSize: 10,
+                            fontWeight: FontWeight.w600)),
+                ],
               ),
-
-              // ── Play/Pause circle ──
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: accent.withOpacity(0.08),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  showPause ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  color: accent,
-                  size: 22,
-                ),
+            ),
+            Container(
+              width: 42, height: 42,
+              decoration: BoxDecoration(
+                color: widget.accent.withOpacity(0.08),
+                shape: BoxShape.circle,
               ),
-            ],
-          ),
+              child: Icon(
+                widget.showPause
+                    ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                color: widget.accent, size: 22,
+              ),
+            ),
+          ]),
         ),
       ),
     );

@@ -2,7 +2,7 @@ import 'package:beatrhyz/auth/login_page.dart';
 import 'package:beatrhyz/home_page.dart';
 import 'package:beatrhyz/services/supabase/supabase_user_info_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -15,46 +15,50 @@ class CreateAccountPage extends StatefulWidget {
 }
 
 class _CreateAccountPageState extends State<CreateAccountPage> {
-  final _fullNameController        = TextEditingController();
-  final _emailController           = TextEditingController();
-  final _passwordController        = TextEditingController();
+  final _fullNameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
-  final _firebaseAuth    = FirebaseAuth.instance;
-  final _firestore       = FirebaseFirestore.instance;
-  final _googleSignIn    = GoogleSignIn(scopes: ['email', 'profile']);
+  final _firebaseAuth = firebase_auth.FirebaseAuth.instance;
+  final _firestore = FirebaseFirestore.instance;
+  final _googleSignIn = GoogleSignIn(scopes: ['email', 'profile']);
   final _userInfoService = SupabaseUserInfoService();
 
-  bool _isPasswordVisible        = false;
+  bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
-  bool _isCreating               = false;
-  bool _isGoogleLoading          = false;
+  bool _isCreating = false;
+  bool _isGoogleLoading = false;
 
   // ── Palette (same as LoginPage) ──
-  static const Color _bg      = Color(0xFFE8E8EE);
+  static const Color _bg = Color(0xFFE8E8EE);
   static const Color _surface = Color(0xFFEEEEF4);
 
   Future<void> _saveUserData({
-    required User user,
+    required firebase_auth.User user,
     required String fullName,
     required String email,
     required String method,
     required String password,
   }) async {
-    debugPrint('💾 [CreateAccountPage] Saving user data for ${user.uid} via $method');
+    debugPrint(
+      '💾 [CreateAccountPage] Saving user data for ${user.uid} via $method',
+    );
     await _firestore.collection('Sign up').doc(user.uid).set({
-      'uid'      : user.uid,
-      'email'    : email,
-      'name'     : fullName,
-      'method'   : method,
-      'password' : password,
+      'uid': user.uid,
+      'email': email,
+      'name': fullName,
+      'method': method,
+      'password': password,
       'createdAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
     await _userInfoService.ensureCurrentUserRowExists(
       displayName: fullName,
-      email      : email,
+      email: email,
     );
-    debugPrint('✅ [CreateAccountPage] Supabase user_info sync done for ${user.uid}');
+    debugPrint(
+      '✅ [CreateAccountPage] Supabase user_info sync done for ${user.uid}',
+    );
   }
 
   @override
@@ -68,32 +72,36 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
 
   Future<void> _createAccountWithEmail() async {
     if (_isCreating) return;
-    final fullName        = _fullNameController.text.trim();
-    final email           = _emailController.text.trim();
-    final password        = _passwordController.text;
+    final fullName = _fullNameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
     final confirmPassword = _confirmPasswordController.text;
 
     if (fullName.isEmpty || email.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please fill all required fields.')));
+        const SnackBar(content: Text('Please fill all required fields.')),
+      );
       return;
     }
     if (password != confirmPassword) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Passwords do not match.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Passwords do not match.')));
       return;
     }
 
     setState(() => _isCreating = true);
     try {
       final uc = await _firebaseAuth.createUserWithEmailAndPassword(
-          email: email, password: password);
+        email: email,
+        password: password,
+      );
       await uc.user?.updateDisplayName(fullName);
       await _saveUserData(
-        user    : uc.user!,
+        user: uc.user!,
         fullName: fullName,
-        email   : email,
-        method  : 'email',
+        email: email,
+        method: 'email',
         password: password,
       );
       if (!mounted) return;
@@ -101,14 +109,16 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
         MaterialPageRoute(builder: (_) => const HomePage()),
         (route) => false,
       );
-    } on FirebaseAuthException catch (e) {
+    } on firebase_auth.FirebaseAuthException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message ?? 'Account creation failed.')));
+        SnackBar(content: Text(e.message ?? 'Account creation failed.')),
+      );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Account creation failed: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Account creation failed: $e')));
     } finally {
       if (mounted) setState(() => _isCreating = false);
     }
@@ -122,28 +132,30 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
       if (!mounted) return;
       if (account == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Google sign-up canceled.')));
+          const SnackBar(content: Text('Google sign-up canceled.')),
+        );
         return;
       }
       final googleAuth = await account.authentication;
       if (googleAuth.idToken == null || googleAuth.accessToken == null) {
-        throw FirebaseAuthException(
-          code   : 'missing-google-token',
+        throw firebase_auth.FirebaseAuthException(
+          code: 'missing-google-token',
           message: 'Google token is missing. Please try again.',
         );
       }
-      final credential = GoogleAuthProvider.credential(
-        idToken    : googleAuth.idToken,
+      final credential = firebase_auth.GoogleAuthProvider.credential(
+        idToken: googleAuth.idToken,
         accessToken: googleAuth.accessToken,
       );
-      final uc   = await _firebaseAuth.signInWithCredential(credential);
+
+      final uc = await _firebaseAuth.signInWithCredential(credential);
       final user = uc.user;
       if (user != null) {
         await _saveUserData(
-          user    : user,
-          method  : 'google',
+          user: user,
+          method: 'google',
           fullName: user.displayName ?? '',
-          email   : user.email ?? '',
+          email: user.email ?? '',
           password: '',
         );
       }
@@ -152,14 +164,16 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
         MaterialPageRoute(builder: (_) => const HomePage()),
         (route) => false,
       );
-    } on FirebaseAuthException catch (e) {
+    } on firebase_auth.FirebaseAuthException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message ?? 'Google sign-up failed.')));
+        SnackBar(content: Text(e.message ?? 'Google sign-up failed.')),
+      );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Google sign-up failed: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Google sign-up failed: $e')));
     } finally {
       if (mounted) setState(() => _isGoogleLoading = false);
     }
@@ -170,8 +184,9 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
       Navigator.of(context).pop();
       return;
     }
-    Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const LoginPage()));
+    Navigator.of(
+      context,
+    ).pushReplacement(MaterialPageRoute(builder: (_) => const LoginPage()));
   }
 
   @override
@@ -209,8 +224,8 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
                     'Get Started',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.lexend(
-                      color     : const Color(0xFF2C2C3E),
-                      fontSize  : 24,
+                      color: const Color(0xFF2C2C3E),
+                      fontSize: 24,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -219,8 +234,8 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
                     'Create your account',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.lexend(
-                      color     : const Color(0xFF9898A8),
-                      fontSize  : 14,
+                      color: const Color(0xFF9898A8),
+                      fontSize: 14,
                       fontWeight: FontWeight.w400,
                     ),
                   ),
@@ -229,37 +244,38 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
 
                   // ── Full Name ──
                   _neuInputField(
-                    controller  : _fullNameController,
-                    hintText    : 'Full Name',
-                    icon        : Icons.person_outline_rounded,
+                    controller: _fullNameController,
+                    hintText: 'Full Name',
+                    icon: Icons.person_outline_rounded,
                     keyboardType: TextInputType.name,
                   ),
                   const SizedBox(height: 14),
 
                   // ── Email ──
                   _neuInputField(
-                    controller  : _emailController,
-                    hintText    : 'Email Address',
-                    icon        : Icons.alternate_email_rounded,
+                    controller: _emailController,
+                    hintText: 'Email Address',
+                    icon: Icons.alternate_email_rounded,
                     keyboardType: TextInputType.emailAddress,
                   ),
                   const SizedBox(height: 14),
 
                   // ── Password ──
                   _neuInputField(
-                    controller : _passwordController,
-                    hintText   : 'Password',
-                    icon       : Icons.lock_outline_rounded,
+                    controller: _passwordController,
+                    hintText: 'Password',
+                    icon: Icons.lock_outline_rounded,
                     obscureText: !_isPasswordVisible,
                     suffix: GestureDetector(
                       onTap: () => setState(
-                          () => _isPasswordVisible = !_isPasswordVisible),
+                        () => _isPasswordVisible = !_isPasswordVisible,
+                      ),
                       child: Icon(
                         _isPasswordVisible
                             ? Icons.visibility_off_outlined
                             : Icons.visibility_outlined,
                         color: const Color(0xFF9898A8),
-                        size : 20,
+                        size: 20,
                       ),
                     ),
                   ),
@@ -267,20 +283,21 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
 
                   // ── Confirm Password ──
                   _neuInputField(
-                    controller : _confirmPasswordController,
-                    hintText   : 'Confirm Password',
-                    icon       : Icons.lock_outline_rounded,
+                    controller: _confirmPasswordController,
+                    hintText: 'Confirm Password',
+                    icon: Icons.lock_outline_rounded,
                     obscureText: !_isConfirmPasswordVisible,
                     suffix: GestureDetector(
-                      onTap: () => setState(() =>
-                          _isConfirmPasswordVisible =
-                              !_isConfirmPasswordVisible),
+                      onTap: () => setState(
+                        () => _isConfirmPasswordVisible =
+                            !_isConfirmPasswordVisible,
+                      ),
                       child: Icon(
                         _isConfirmPasswordVisible
                             ? Icons.visibility_off_outlined
                             : Icons.visibility_outlined,
                         color: const Color(0xFF9898A8),
-                        size : 20,
+                        size: 20,
                       ),
                     ),
                   ),
@@ -292,16 +309,19 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
                     onTap: _isCreating ? null : _createAccountWithEmail,
                     child: _isCreating
                         ? const SizedBox(
-                            width : 22,
+                            width: 22,
                             height: 22,
-                            child : CircularProgressIndicator(
-                                color: Colors.white, strokeWidth: 2.2))
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2.2,
+                            ),
+                          )
                         : Text(
                             'Create Account',
                             style: GoogleFonts.lexend(
-                              color        : Colors.white,
-                              fontSize     : 16,
-                              fontWeight   : FontWeight.w600,
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
                               letterSpacing: 0.3,
                             ),
                           ),
@@ -310,21 +330,23 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
                   const SizedBox(height: 24),
 
                   // ── OR Divider ──
-                  Row(children: [
-                    const Expanded(child: Divider(color: Color(0xFFD0D0DA))),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: Text(
-                        'Or continue with',
-                        style: GoogleFonts.lexend(
-                          color     : const Color(0xFF9898A8),
-                          fontSize  : 12,
-                          fontWeight: FontWeight.w400,
+                  Row(
+                    children: [
+                      const Expanded(child: Divider(color: Color(0xFFD0D0DA))),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Text(
+                          'Or continue with',
+                          style: GoogleFonts.lexend(
+                            color: const Color(0xFF9898A8),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w400,
+                          ),
                         ),
                       ),
-                    ),
-                    const Expanded(child: Divider(color: Color(0xFFD0D0DA))),
-                  ]),
+                      const Expanded(child: Divider(color: Color(0xFFD0D0DA))),
+                    ],
+                  ),
 
                   const SizedBox(height: 20),
 
@@ -337,17 +359,19 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
                         onTap: _isGoogleLoading ? null : _signUpWithGoogle,
                         child: _isGoogleLoading
                             ? const SizedBox(
-                                width : 20,
+                                width: 20,
                                 height: 20,
-                                child : CircularProgressIndicator(
-                                    strokeWidth: 2.2,
-                                    color      : Color(0xFF2C2C3E)))
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: Color(0xFF2C2C3E),
+                                ),
+                              )
                             : ClipOval(
                                 child: Image.network(
                                   'https://developers.google.com/identity/images/g-logo.png',
-                                  width : 30,
+                                  width: 30,
                                   height: 30,
-                                  fit   : BoxFit.cover,
+                                  fit: BoxFit.cover,
                                 ),
                               ),
                       ),
@@ -358,7 +382,7 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
                       _neuSocialSquare(
                         onTap: () {},
                         child: Container(
-                          width : 33,
+                          width: 33,
                           height: 33,
                           decoration: const BoxDecoration(
                             color: Color(0xFF1877F2),
@@ -368,10 +392,10 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
                             child: Text(
                               'f',
                               style: TextStyle(
-                                color     : Colors.white,
-                                fontSize  : 22,
+                                color: Colors.white,
+                                fontSize: 22,
                                 fontWeight: FontWeight.w700,
-                                height    : 1.15,
+                                height: 1.15,
                               ),
                             ),
                           ),
@@ -389,18 +413,18 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
                       child: RichText(
                         text: TextSpan(
                           style: GoogleFonts.lexend(
-                            fontSize  : 14,
-                            color     : const Color(0xFF9898A8),
+                            fontSize: 14,
+                            color: const Color(0xFF9898A8),
                             fontWeight: FontWeight.w400,
                           ),
                           children: [
                             const TextSpan(text: 'Already have an account?  '),
                             TextSpan(
-                              text : 'Sign In',
+                              text: 'Sign In',
                               style: GoogleFonts.lexend(
-                                color     : const Color(0xFF007AFF),
+                                color: const Color(0xFF007AFF),
                                 fontWeight: FontWeight.w600,
-                                fontSize  : 14,
+                                fontSize: 14,
                               ),
                             ),
                           ],
@@ -426,20 +450,20 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
     EdgeInsets padding = const EdgeInsets.all(0),
   }) {
     return Container(
-      padding   : padding,
+      padding: padding,
       decoration: BoxDecoration(
-        color       : _surface,
+        color: _surface,
         borderRadius: BorderRadius.circular(borderRadius),
-        boxShadow   : [
+        boxShadow: [
           BoxShadow(
-            color     : Colors.white.withOpacity(0.85),
+            color: Colors.white.withOpacity(0.85),
             blurRadius: 12,
-            offset    : const Offset(-4, -4),
+            offset: const Offset(-4, -4),
           ),
           BoxShadow(
-            color     : const Color(0xFFA8A8B8).withOpacity(0.45),
+            color: const Color(0xFFA8A8B8).withOpacity(0.45),
             blurRadius: 12,
-            offset    : const Offset(4, 4),
+            offset: const Offset(4, 4),
           ),
         ],
       ),
@@ -458,57 +482,61 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color       : _surface,
+        color: _surface,
         borderRadius: BorderRadius.circular(14),
-        boxShadow   : [
+        boxShadow: [
           BoxShadow(
-            color     : Colors.white.withOpacity(0.90),
+            color: Colors.white.withOpacity(0.90),
             blurRadius: 10,
-            offset    : const Offset(-4, -4),
+            offset: const Offset(-4, -4),
           ),
           BoxShadow(
-            color     : const Color(0xFFA8A8B8).withOpacity(0.40),
+            color: const Color(0xFFA8A8B8).withOpacity(0.40),
             blurRadius: 10,
-            offset    : const Offset(4, 4),
+            offset: const Offset(4, 4),
           ),
         ],
       ),
       child: TextField(
-        controller  : controller,
+        controller: controller,
         keyboardType: keyboardType,
-        obscureText : obscureText,
+        obscureText: obscureText,
         style: GoogleFonts.lexend(
-          color     : const Color(0xFF2C2C3E),
-          fontSize  : 15,
+          color: const Color(0xFF2C2C3E),
+          fontSize: 15,
           fontWeight: FontWeight.w400,
         ),
         decoration: InputDecoration(
           contentPadding: const EdgeInsets.symmetric(
-              horizontal: 18, vertical: 16),
-          filled   : true,
+            horizontal: 18,
+            vertical: 16,
+          ),
+          filled: true,
           fillColor: _surface,
-          hintText : hintText,
+          hintText: hintText,
           hintStyle: GoogleFonts.lexend(
-            color     : const Color(0xFFAAAAAB),
-            fontSize  : 14,
+            color: const Color(0xFFAAAAAB),
+            fontSize: 14,
             fontWeight: FontWeight.w300,
           ),
           prefixIcon: Icon(icon, color: const Color(0xFF9898A8), size: 20),
           suffixIcon: suffix != null
               ? Padding(
                   padding: const EdgeInsets.only(right: 14),
-                  child  : suffix)
+                  child: suffix,
+                )
               : null,
-          suffixIconConstraints:
-              const BoxConstraints(minWidth: 0, minHeight: 0),
+          suffixIconConstraints: const BoxConstraints(
+            minWidth: 0,
+            minHeight: 0,
+          ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
-            borderSide  : BorderSide.none,
+            borderSide: BorderSide.none,
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
-            borderSide  : const BorderSide(
-                color: Color(0xFF007AFF), width: 1.5),
+            borderSide: const BorderSide(color: Color(0xFF007AFF), width: 1.5),
           ),
         ),
       ),
@@ -516,27 +544,24 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
   }
 
   // ── Neumorphic Button ──
-  Widget _neuButton({
-    required Widget child,
-    required VoidCallback? onTap,
-  }) {
+  Widget _neuButton({required Widget child, required VoidCallback? onTap}) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        height    : 54,
+        height: 54,
         decoration: BoxDecoration(
-          color       : const Color(0xFF1C1C2E),
+          color: const Color(0xFF1C1C2E),
           borderRadius: BorderRadius.circular(14),
-          boxShadow   : [
+          boxShadow: [
             BoxShadow(
-              color     : Colors.white.withOpacity(0.15),
+              color: Colors.white.withOpacity(0.15),
               blurRadius: 8,
-              offset    : const Offset(-3, -3),
+              offset: const Offset(-3, -3),
             ),
             BoxShadow(
-              color     : Colors.black.withOpacity(0.40),
+              color: Colors.black.withOpacity(0.40),
               blurRadius: 14,
-              offset    : const Offset(4, 6),
+              offset: const Offset(4, 6),
             ),
           ],
         ),
@@ -553,21 +578,21 @@ class _CreateAccountPageState extends State<CreateAccountPage> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width : 65,
+        width: 65,
         height: 65,
         decoration: BoxDecoration(
-          color       : const Color(0xFFEEEEF4),
+          color: const Color(0xFFEEEEF4),
           borderRadius: BorderRadius.circular(15),
-          boxShadow   : [
+          boxShadow: [
             BoxShadow(
-              color     : Colors.white.withOpacity(0.95),
+              color: Colors.white.withOpacity(0.95),
               blurRadius: 10,
-              offset    : const Offset(-4, -4),
+              offset: const Offset(-4, -4),
             ),
             BoxShadow(
-              color     : const Color(0xFFB0B0C4).withOpacity(0.55),
+              color: const Color(0xFFB0B0C4).withOpacity(0.55),
               blurRadius: 10,
-              offset    : const Offset(4, 4),
+              offset: const Offset(4, 4),
             ),
           ],
         ),

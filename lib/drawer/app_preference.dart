@@ -1,6 +1,9 @@
+import 'package:beatrhyz/core/theme_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 
 class AppPreferencePage extends StatefulWidget {
   const AppPreferencePage({super.key});
@@ -12,14 +15,12 @@ class AppPreferencePage extends StatefulWidget {
 class _AppPreferencePageState extends State<AppPreferencePage>
     with SingleTickerProviderStateMixin {
 
-  // ── Palette ──
   static const Color _bg      = Color(0xFFE8E8EE);
   static const Color _surface = Color(0xFFEEEEF4);
   static const Color _dark    = Color(0xFF2C2C3E);
   static const Color _muted   = Color(0xFF9898A8);
   static const Color _accent  = Color(0xFF6060A0);
 
-  // ── Preference keys ──
   static const _kPushNotifications = 'pref_push_notifications';
   static const _kVibeAlerts        = 'pref_vibe_alerts';
   static const _kChatSounds        = 'pref_chat_sounds';
@@ -29,11 +30,9 @@ class _AppPreferencePageState extends State<AppPreferencePage>
   static const _kShowOnline        = 'pref_show_online';
   static const _kReadReceipts      = 'pref_read_receipts';
   static const _kPublicProfile     = 'pref_public_profile';
-  static const _kDarkMode          = 'pref_dark_mode';
   static const _kCompactMode       = 'pref_compact_mode';
   static const _kAnimations        = 'pref_animations';
 
-  // ── States ──
   bool _pushNotifications = true;
   bool _vibeAlerts        = true;
   bool _chatSounds        = false;
@@ -43,7 +42,6 @@ class _AppPreferencePageState extends State<AppPreferencePage>
   bool _showOnline        = true;
   bool _readReceipts      = true;
   bool _publicProfile     = false;
-  bool _darkMode          = true;
   bool _compactMode       = false;
   bool _animations        = true;
   bool _isLoading         = true;
@@ -82,7 +80,6 @@ class _AppPreferencePageState extends State<AppPreferencePage>
       _showOnline        = prefs.getBool(_kShowOnline)        ?? true;
       _readReceipts      = prefs.getBool(_kReadReceipts)      ?? true;
       _publicProfile     = prefs.getBool(_kPublicProfile)     ?? false;
-      _darkMode          = prefs.getBool(_kDarkMode)          ?? true;
       _compactMode       = prefs.getBool(_kCompactMode)       ?? false;
       _animations        = prefs.getBool(_kAnimations)        ?? true;
       _isLoading         = false;
@@ -103,10 +100,21 @@ class _AppPreferencePageState extends State<AppPreferencePage>
 
   @override
   Widget build(BuildContext context) {
+    // ── Read dark mode from ThemeProvider ──
+    final themeProvider = Provider.of<ThemeProvider>(context);
+    final isDark        = themeProvider.isDark;
+
+    // ── Use dark-aware colors when this page is open ──
+    final pageBg      = isDark ? const Color(0xFF12121A) : _bg;
+    final pageSurface = isDark ? const Color(0xFF1C1C28) : _surface;
+    final pageText    = isDark ? const Color(0xFFE8E8F0) : _dark;
+    final pageMuted   = isDark ? const Color(0xFF6868A8) : _muted;
+    final pageAccent  = isDark ? const Color(0xFF9090D0) : _accent;
+
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: pageBg,
       body: _isLoading
-          ? Center(child: CircularProgressIndicator(color: _accent))
+          ? Center(child: CircularProgressIndicator(color: pageAccent))
           : FadeTransition(
               opacity: _fadeAnim,
               child: SlideTransition(
@@ -114,7 +122,6 @@ class _AppPreferencePageState extends State<AppPreferencePage>
                 child: CustomScrollView(
                   slivers: [
 
-                    // ── AppBar ──
                     SliverToBoxAdapter(
                       child: SafeArea(
                         child: Padding(
@@ -122,15 +129,18 @@ class _AppPreferencePageState extends State<AppPreferencePage>
                           child: Row(
                             children: [
                               _neuIconBtn(
-                                icon : Icons.arrow_back_ios_new_rounded,
-                                onTap: () => Navigator.of(context).pop(),
+                                icon       : Icons.arrow_back_ios_new_rounded,
+                                onTap      : () => Navigator.of(context).pop(),
+                                surface    : pageSurface,
+                                text       : pageText,
+                                isDark     : isDark,
                               ),
                               Expanded(
                                 child: Text(
                                   'App Preferences',
                                   textAlign: TextAlign.center,
                                   style: GoogleFonts.lexend(
-                                    color        : _dark,
+                                    color        : pageText,
                                     fontSize     : 17,
                                     fontWeight   : FontWeight.w600,
                                     letterSpacing: 0.3,
@@ -144,150 +154,153 @@ class _AppPreferencePageState extends State<AppPreferencePage>
                       ),
                     ),
 
-                    // ── Subtitle strip ──
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 11),
-                          decoration: BoxDecoration(
-                            color       : _surface,
-                            borderRadius: BorderRadius.circular(12),
-                            boxShadow   : [
-                              BoxShadow(
-                                color     : Colors.white.withOpacity(0.90),
-                                blurRadius: 8,
-                                offset    : const Offset(-3, -3),
+                        child: _card(
+                          surface: pageSurface, isDark: isDark,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 11),
+                            child: Row(children: [
+                              Icon(Icons.tune_rounded, color: pageAccent, size: 16),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Tune your BeatRhyz experience your way',
+                                style: GoogleFonts.lexend(
+                                  color    : pageMuted,
+                                  fontSize : 13,
+                                ),
                               ),
-                              BoxShadow(
-                                color     : const Color(0xFFA8A8B8).withOpacity(0.40),
-                                blurRadius: 8,
-                                offset    : const Offset(3, 3),
-                              ),
-                            ],
+                            ]),
                           ),
-                          child: Row(children: [
-                            Icon(Icons.tune_rounded, color: _accent, size: 16),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Tune your BeatRhyz experience your way',
-                              style: GoogleFonts.lexend(
-                                color    : _muted,
-                                fontSize : 13,
-                                fontWeight: FontWeight.w400,
-                              ),
-                            ),
-                          ]),
                         ),
                       ),
                     ),
 
-                    // ── Body ──
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(20, 22, 20, 40),
                       sliver: SliverList(
                         delegate: SliverChildListDelegate([
 
-                          // Notifications
-                          _sectionHeader('Notifications'),
+                          // ── Notifications ──
+                          _sectionHeader('Notifications', pageAccent),
                           const SizedBox(height: 10),
-                          _neuCard(children: [
-                            _prefToggle(
-                              icon    : Icons.notifications_outlined,
-                              title   : 'Push Notifications',
-                              subtitle: 'Receive app notifications',
-                              value   : _pushNotifications,
-                              onToggle: () => _toggle(_kPushNotifications,
-                                  _pushNotifications, (v) => _pushNotifications = v),
-                            ),
-                            _divider(),
-                            _prefToggle(
-                              icon    : Icons.vibration_rounded,
-                              title   : 'Vibe Alerts',
-                              subtitle: 'Alert when someone vibes your track',
-                              value   : _vibeAlerts,
-                              onToggle: () => _toggle(_kVibeAlerts,
-                                  _vibeAlerts, (v) => _vibeAlerts = v),
-                            ),
-                            _divider(),
-                            _prefToggle(
-                              icon    : Icons.volume_up_outlined,
-                              title   : 'Chat Sounds',
-                              subtitle: 'Play sound on new messages',
-                              value   : _chatSounds,
-                              onToggle: () => _toggle(_kChatSounds,
-                                  _chatSounds, (v) => _chatSounds = v),
-                            ),
-                          ]),
+                          _neuCard(
+                            surface: pageSurface, isDark: isDark,
+                            children: [
+                              _prefToggle(
+                                icon: Icons.notifications_outlined,
+                                title: 'Push Notifications',
+                                subtitle: 'Receive app notifications',
+                                value: _pushNotifications,
+                                onToggle: () => _toggle(_kPushNotifications,
+                                    _pushNotifications, (v) => _pushNotifications = v),
+                                text: pageText, muted: pageMuted, accent: pageAccent,
+                              ),
+                              _divider(isDark),
+                              _prefToggle(
+                                icon: Icons.vibration_rounded,
+                                title: 'Vibe Alerts',
+                                subtitle: 'Alert when someone vibes your track',
+                                value: _vibeAlerts,
+                                onToggle: () => _toggle(_kVibeAlerts,
+                                    _vibeAlerts, (v) => _vibeAlerts = v),
+                                text: pageText, muted: pageMuted, accent: pageAccent,
+                              ),
+                              _divider(isDark),
+                              _prefToggle(
+                                icon: Icons.volume_up_outlined,
+                                title: 'Chat Sounds',
+                                subtitle: 'Play sound on new messages',
+                                value: _chatSounds,
+                                onToggle: () => _toggle(_kChatSounds,
+                                    _chatSounds, (v) => _chatSounds = v),
+                                text: pageText, muted: pageMuted, accent: pageAccent,
+                              ),
+                            ],
+                          ),
 
                           const SizedBox(height: 22),
 
-                          // Playback
-                          _sectionHeader( 'Playback'),
+                          // ── Playback ──
+                          _sectionHeader('Playback', pageAccent),
                           const SizedBox(height: 10),
-                          _neuCard(children: [
-                            _prefToggle(
-                              icon    : Icons.play_circle_outline_rounded,
-                              title   : 'Auto Play',
-                              subtitle: 'Auto play next track in queue',
-                              value   : _autoPlay,
-                              onToggle: () => _toggle(_kAutoPlay,
-                                  _autoPlay, (v) => _autoPlay = v),
-                            ),
-                            _divider(),
-                            _prefToggle(
-                              icon    : Icons.high_quality_outlined,
-                              title   : 'High Quality Audio',
-                              subtitle: 'Uses more data',
-                              value   : _highQuality,
-                              onToggle: () => _toggle(_kHighQuality,
-                                  _highQuality, (v) => _highQuality = v),
-                            ),
-                            _divider(),
-                            _prefToggle(
-                              icon    : Icons.swap_horiz_rounded,
-                              title   : 'Crossfade',
-                              subtitle: 'Smooth transition between tracks',
-                              value   : _crossfade,
-                              onToggle: () => _toggle(_kCrossfade,
-                                  _crossfade, (v) => _crossfade = v),
-                            ),
-                          ]),
+                          _neuCard(
+                            surface: pageSurface, isDark: isDark,
+                            children: [
+                              _prefToggle(
+                                icon: Icons.play_circle_outline_rounded,
+                                title: 'Auto Play',
+                                subtitle: 'Auto play next track in queue',
+                                value: _autoPlay,
+                                onToggle: () => _toggle(_kAutoPlay,
+                                    _autoPlay, (v) => _autoPlay = v),
+                                text: pageText, muted: pageMuted, accent: pageAccent,
+                              ),
+                              _divider(isDark),
+                              _prefToggle(
+                                icon: Icons.high_quality_outlined,
+                                title: 'High Quality Audio',
+                                subtitle: 'Uses more data',
+                                value: _highQuality,
+                                onToggle: () => _toggle(_kHighQuality,
+                                    _highQuality, (v) => _highQuality = v),
+                                text: pageText, muted: pageMuted, accent: pageAccent,
+                              ),
+                              _divider(isDark),
+                              _prefToggle(
+                                icon: Icons.swap_horiz_rounded,
+                                title: 'Crossfade',
+                                subtitle: 'Smooth transition between tracks',
+                                value: _crossfade,
+                                onToggle: () => _toggle(_kCrossfade,
+                                    _crossfade, (v) => _crossfade = v),
+                                text: pageText, muted: pageMuted, accent: pageAccent,
+                              ),
+                            ],
+                          ),
 
                           const SizedBox(height: 22),
 
-                          // Display
-                          _sectionHeader('Display'),
+                          // ── Display ──
+                          _sectionHeader('Display', pageAccent),
                           const SizedBox(height: 10),
-                          _neuCard(children: [
-                            _prefToggle(
-                              icon    : Icons.dark_mode_outlined,
-                              title   : 'Dark Mode',
-                              subtitle: 'Easy on the eyes, always on vibe',
-                              value   : _darkMode,
-                              onToggle: () => _toggle(_kDarkMode,
-                                  _darkMode, (v) => _darkMode = v),
-                            ),
-                            _divider(),
-                            _prefToggle(
-                              icon    : Icons.view_compact_outlined,
-                              title   : 'Compact Mode',
-                              subtitle: 'Smaller cards, more content',
-                              value   : _compactMode,
-                              onToggle: () => _toggle(_kCompactMode,
-                                  _compactMode, (v) => _compactMode = v),
-                            ),
-                            _divider(),
-                            _prefToggle(
-                              icon    : Icons.animation_outlined,
-                              title   : 'Animations',
-                              subtitle: 'Smooth transitions & effects',
-                              value   : _animations,
-                              onToggle: () => _toggle(_kAnimations,
-                                  _animations, (v) => _animations = v),
-                            ),
-                          ]),
+                          _neuCard(
+                            surface: pageSurface, isDark: isDark,
+                            children: [
+                              // ── Dark mode — uses ThemeProvider ──
+                              _prefToggle(
+                                icon: Icons.dark_mode_outlined,
+                                title: 'Dark Mode',
+                                subtitle: 'Easy on the eyes, always on vibe',
+                                value: isDark,
+                                onToggle: () =>
+                                    Provider.of<ThemeProvider>(context, listen: false).setDark(!isDark),
+                                text: pageText, muted: pageMuted, accent: pageAccent,
+                              ),
+                              _divider(isDark),
+                              _prefToggle(
+                                icon: Icons.view_compact_outlined,
+                                title: 'Compact Mode',
+                                subtitle: 'Smaller cards, more content',
+                                value: _compactMode,
+                                onToggle: () => _toggle(_kCompactMode,
+                                    _compactMode, (v) => _compactMode = v),
+                                text: pageText, muted: pageMuted, accent: pageAccent,
+                              ),
+                              _divider(isDark),
+                              _prefToggle(
+                                icon: Icons.animation_outlined,
+                                title: 'Animations',
+                                subtitle: 'Smooth transitions & effects',
+                                value: _animations,
+                                onToggle: () => _toggle(_kAnimations,
+                                    _animations, (v) => _animations = v),
+                                text: pageText, muted: pageMuted, accent: pageAccent,
+                              ),
+                            ],
+                          ),
 
                           const SizedBox(height: 30),
 
@@ -295,7 +308,7 @@ class _AppPreferencePageState extends State<AppPreferencePage>
                             child: Text(
                               '🎵  BeatRhyz — Where Music Meets Your Vibe',
                               style: GoogleFonts.lexend(
-                                color   : _muted.withOpacity(0.5),
+                                color   : pageMuted.withOpacity(0.5),
                                 fontSize: 12,
                               ),
                             ),
@@ -310,78 +323,107 @@ class _AppPreferencePageState extends State<AppPreferencePage>
     );
   }
 
-  // ── Helpers ──
-
-  Widget _neuIconBtn({required IconData icon, required VoidCallback onTap}) =>
+  Widget _neuIconBtn({
+    required IconData     icon,
+    required VoidCallback onTap,
+    required Color        surface,
+    required Color        text,
+    required bool         isDark,
+  }) =>
       GestureDetector(
         onTap: onTap,
         child: Container(
-          width : 42,
-          height: 42,
+          width: 42, height: 42,
           decoration: BoxDecoration(
-            color       : _surface,
+            color       : surface,
             borderRadius: BorderRadius.circular(12),
-            boxShadow   : [
-              BoxShadow(
-                color     : Colors.white.withOpacity(0.90),
-                blurRadius: 8,
-                offset    : const Offset(-3, -3),
-              ),
-              BoxShadow(
-                color     : const Color(0xFFA8A8B8).withOpacity(0.45),
-                blurRadius: 8,
-                offset    : const Offset(3, 3),
-              ),
+            boxShadow   : isDark ? [
+              BoxShadow(color: Colors.black.withOpacity(0.40),
+                  blurRadius: 8, offset: const Offset(3, 3)),
+              BoxShadow(color: Colors.white.withOpacity(0.05),
+                  blurRadius: 8, offset: const Offset(-3, -3)),
+            ] : [
+              BoxShadow(color: Colors.white.withOpacity(0.90),
+                  blurRadius: 8, offset: const Offset(-3, -3)),
+              BoxShadow(color: const Color(0xFFA8A8B8).withOpacity(0.45),
+                  blurRadius: 8, offset: const Offset(3, 3)),
             ],
           ),
-          child: Icon(icon, color: _dark, size: 18),
+          child: Icon(icon, color: text, size: 18),
         ),
       );
 
-  Widget _neuCard({required List<Widget> children}) => Container(
-        width      : double.infinity,
-        decoration : BoxDecoration(
-          color       : _surface,
+  Widget _card({
+    required Color   surface,
+    required bool    isDark,
+    required Widget  child,
+  }) =>
+      Container(
+        decoration: BoxDecoration(
+          color       : surface,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow   : isDark ? [
+            BoxShadow(color: Colors.black.withOpacity(0.40),
+                blurRadius: 8, offset: const Offset(3, 3)),
+            BoxShadow(color: Colors.white.withOpacity(0.04),
+                blurRadius: 8, offset: const Offset(-3, -3)),
+          ] : [
+            BoxShadow(color: Colors.white.withOpacity(0.90),
+                blurRadius: 8, offset: const Offset(-3, -3)),
+            BoxShadow(color: const Color(0xFFA8A8B8).withOpacity(0.40),
+                blurRadius: 8, offset: const Offset(3, 3)),
+          ],
+        ),
+        child: child,
+      );
+
+  Widget _neuCard({
+    required Color         surface,
+    required bool          isDark,
+    required List<Widget>  children,
+  }) =>
+      Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color       : surface,
           borderRadius: BorderRadius.circular(14),
-          boxShadow   : [
-            BoxShadow(
-              color     : Colors.white.withOpacity(0.90),
-              blurRadius: 12,
-              offset    : const Offset(-4, -4),
-            ),
-            BoxShadow(
-              color     : const Color(0xFFA8A8B8).withOpacity(0.45),
-              blurRadius: 12,
-              offset    : const Offset(4, 4),
-            ),
+          boxShadow   : isDark ? [
+            BoxShadow(color: Colors.black.withOpacity(0.45),
+                blurRadius: 12, offset: const Offset(4, 4)),
+            BoxShadow(color: Colors.white.withOpacity(0.04),
+                blurRadius: 12, offset: const Offset(-4, -4)),
+          ] : [
+            BoxShadow(color: Colors.white.withOpacity(0.90),
+                blurRadius: 12, offset: const Offset(-4, -4)),
+            BoxShadow(color: const Color(0xFFA8A8B8).withOpacity(0.45),
+                blurRadius: 12, offset: const Offset(4, 4)),
           ],
         ),
         child: Column(children: children),
       );
 
-  Widget _sectionHeader( String title) => Padding(
+  Widget _sectionHeader(String title, Color accent) => Padding(
         padding: const EdgeInsets.only(left: 4, bottom: 2),
-        child: Row(children: [
-          
-         
-          Text(
-            title.toUpperCase(),
-            style: GoogleFonts.lexend(
-              color        : _accent,
-              fontSize     : 13,
-              fontWeight   : FontWeight.w700,
-              letterSpacing: 1.8,
-            ),
+        child: Text(
+          title.toUpperCase(),
+          style: GoogleFonts.lexend(
+            color        : accent,
+            fontSize     : 13,
+            fontWeight   : FontWeight.w700,
+            letterSpacing: 1.8,
           ),
-        ]),
+        ),
       );
 
   Widget _prefToggle({
-    required IconData    icon,
-    required String      title,
-    required String      subtitle,
-    required bool        value,
+    required IconData     icon,
+    required String       title,
+    required String       subtitle,
+    required bool         value,
     required VoidCallback onToggle,
+    required Color        text,
+    required Color        muted,
+    required Color        accent,
   }) =>
       InkWell(
         onTap        : onToggle,
@@ -389,56 +431,44 @@ class _AppPreferencePageState extends State<AppPreferencePage>
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(children: [
-            // Icon badge
             Container(
-              width : 38,
-              height: 38,
+              width: 38, height: 38,
               decoration: BoxDecoration(
                 color       : value
-                    ? _accent.withOpacity(0.18)
-                    : _accent.withOpacity(0.08),
+                    ? accent.withOpacity(0.18)
+                    : accent.withOpacity(0.08),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
                 icon,
-                color: value ? _accent : _accent.withOpacity(0.40),
+                color: value ? accent : accent.withOpacity(0.40),
                 size : 17,
               ),
             ),
             const SizedBox(width: 12),
-            // Title + subtitle
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: GoogleFonts.lexend(
-                      color     : _dark,
-                      fontSize  : 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  Text(title,
+                      style: GoogleFonts.lexend(
+                          color: text, fontSize: 14, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: GoogleFonts.lexend(
-                      color    : _muted,
-                      fontSize : 12,
-                    ),
-                  ),
+                  Text(subtitle,
+                      style: GoogleFonts.lexend(color: muted, fontSize: 12)),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            // Toggle switch
-            _NeuSwitch(value: value, onToggle: onToggle, accent: _accent),
+            _NeuSwitch(value: value, onToggle: onToggle, accent: accent),
           ]),
         ),
       );
 
-  Widget _divider() => Divider(
-        color    : const Color(0xFFD0D0DA),
+  Widget _divider(bool isDark) => Divider(
+        color    : isDark
+            ? const Color(0xFF2C2C3E)
+            : const Color(0xFFD0D0DA),
         height   : 1,
         thickness: 0.7,
         indent   : 14,
@@ -446,16 +476,15 @@ class _AppPreferencePageState extends State<AppPreferencePage>
       );
 }
 
-// ── Neumorphic toggle switch ──
 class _NeuSwitch extends StatelessWidget {
   const _NeuSwitch({
     required this.value,
     required this.onToggle,
     required this.accent,
   });
-  final bool          value;
-  final VoidCallback  onToggle;
-  final Color         accent;
+  final bool         value;
+  final VoidCallback onToggle;
+  final Color        accent;
 
   @override
   Widget build(BuildContext context) {
@@ -463,28 +492,18 @@ class _NeuSwitch extends StatelessWidget {
       onTap: onToggle,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
-        width : 46,
-        height: 26,
+        width: 46, height: 26,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(13),
           color: value ? accent.withOpacity(0.85) : const Color(0xFFD0D0DA),
           boxShadow: [
-            BoxShadow(
-              color     : Colors.white.withOpacity(0.80),
-              blurRadius: 4,
-              offset    : const Offset(-2, -2),
-            ),
-            BoxShadow(
-              color     : const Color(0xFFA8A8B8).withOpacity(0.45),
-              blurRadius: 4,
-              offset    : const Offset(2, 2),
-            ),
+            BoxShadow(color: Colors.white.withOpacity(0.80),
+                blurRadius: 4, offset: const Offset(-2, -2)),
+            BoxShadow(color: const Color(0xFFA8A8B8).withOpacity(0.45),
+                blurRadius: 4, offset: const Offset(2, 2)),
             if (value)
-              BoxShadow(
-                color     : accent.withOpacity(0.30),
-                blurRadius: 8,
-                spreadRadius: 1,
-              ),
+              BoxShadow(color: accent.withOpacity(0.30),
+                  blurRadius: 8, spreadRadius: 1),
           ],
         ),
         child: AnimatedAlign(
@@ -492,17 +511,13 @@ class _NeuSwitch extends StatelessWidget {
           curve    : Curves.easeInOut,
           alignment: value ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
-            width : 20,
-            height: 20,
+            width: 20, height: 20,
             margin: const EdgeInsets.symmetric(horizontal: 3),
             decoration: BoxDecoration(
               shape    : BoxShape.circle,
               color    : Colors.white,
               boxShadow: [
-                BoxShadow(
-                  color     : Colors.black.withOpacity(0.15),
-                  blurRadius: 4,
-                ),
+                BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 4),
               ],
             ),
           ),

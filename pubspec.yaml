@@ -58,6 +58,17 @@ dependencies:
   # on_audio_query: ^2.9.0      # ← downgraded
   permission_handler: ^11.3.1
 
+  #https
+  http: ^1.2.0
+
+  #app link
+  app_links: ^6.3.2
+
+  #provider
+  provider: ^6.1.2
+
+  
+
 
 dev_dependencies:
   flutter_test:
