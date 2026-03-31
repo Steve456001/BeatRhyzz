@@ -22,6 +22,16 @@ class DuplicateBeatRhyzIdException implements Exception {
   String toString() => message;
 }
 
+// This error is used when BeatRhyz ID format is invalid.
+class InvalidBeatRhyzIdException implements Exception {
+  const InvalidBeatRhyzIdException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 // This service handles read/write for user_info table.
 class SupabaseUserInfoService {
   SupabaseUserInfoService({SupabaseClient? client})
@@ -49,6 +59,7 @@ class SupabaseUserInfoService {
   static final BigInt _fnvPrime = BigInt.parse('1099511628211');
   static final BigInt _mask64 = (BigInt.one << 64) - BigInt.one;
   static final BigInt _mask63 = (BigInt.one << 63) - BigInt.one;
+  static final RegExp _beatRhyzIdPattern = RegExp(r'^#[a-z0-9_]{3,20}$');
 
   // Convert database row keys into app keys.
   Map<String, dynamic> _toAppMap(Map<String, dynamic> dbRow) {
@@ -146,6 +157,76 @@ class SupabaseUserInfoService {
     return positive63Bit.toInt();
   }
 
+  String _defaultBeatRhyzIdFromAuth(String authUserId) {
+    final cleaned = authUserId.toLowerCase().replaceAll(
+      RegExp(r'[^a-z0-9_]'),
+      '',
+    );
+    final seed = cleaned.isEmpty ? 'user' : cleaned;
+    final suffix = seed.length > 12 ? seed.substring(0, 12) : seed;
+    final raw = 'user_$suffix';
+    final clipped = raw.length > 20 ? raw.substring(0, 20) : raw;
+    return '#$clipped';
+  }
+
+  // Convert user input into canonical #id form.
+  String normalizeBeatRhyzId(String input) {
+    var value = input.trim().toLowerCase();
+    if (value.isEmpty) {
+      return '';
+    }
+    if (value.startsWith('@')) {
+      value = value.substring(1);
+    }
+    if (!value.startsWith('#')) {
+      value = '#$value';
+    }
+    return value;
+  }
+
+  // Returns null if id is valid, otherwise returns message.
+  String? validateBeatRhyzId(String input) {
+    final normalized = normalizeBeatRhyzId(input);
+    if (normalized.isEmpty) {
+      return 'BeatRhyz ID is required';
+    }
+    if (!_beatRhyzIdPattern.hasMatch(normalized)) {
+      return 'Use # followed by 3-20 lowercase letters, numbers, or _';
+    }
+    return null;
+  }
+
+  Future<bool> isBeatRhyzIdAvailable(String input, {int? excludeRowId}) async {
+    final normalized = normalizeBeatRhyzId(input);
+    final error = validateBeatRhyzId(normalized);
+    if (error != null) {
+      return false;
+    }
+
+    final rows = await _client
+        .from(_tableName)
+        .select('id')
+        .eq(_colBeatRhyzId, normalized)
+        .limit(1);
+
+    if (rows.isEmpty) {
+      return true;
+    }
+
+    if (excludeRowId == null) {
+      return false;
+    }
+
+    final existingId = int.tryParse((rows.first['id'] ?? '').toString());
+    return existingId == excludeRowId;
+  }
+
+  Future<bool> isBeatRhyzIdAvailableForCurrentUser(String input) async {
+    final authUserId = _requireUserId();
+    final rowId = _resolveRowId(authUserId);
+    return isBeatRhyzIdAvailable(input, excludeRowId: rowId);
+  }
+
   // Build default values when user row is created first time.
   Map<String, dynamic> _buildDefaultRow({
     required int rowId,
@@ -156,11 +237,7 @@ class SupabaseUserInfoService {
     String? email, // ✅ ADDED: email param in default row builder.
   }) {
     // Take first 8 chars for fallback public id.
-    final prefix = authUserId.length >= 8
-        ? authUserId.substring(0, 8)
-        : authUserId;
-    // Example: brx_abcd1234
-    final fallbackBeatRhyzId = 'brx_$prefix';
+    final fallbackBeatRhyzId = _defaultBeatRhyzIdFromAuth(authUserId);
     // Return new row payload.
     return {
       _colId: rowId,
@@ -335,7 +412,12 @@ class SupabaseUserInfoService {
       updates[_colSoulTrack] = vibeIdentity.trim();
     }
     if (beatRhyzId != null) {
-      updates[_colBeatRhyzId] = beatRhyzId.trim();
+      final normalizedBeatRhyzId = normalizeBeatRhyzId(beatRhyzId);
+      final validationMessage = validateBeatRhyzId(normalizedBeatRhyzId);
+      if (validationMessage != null) {
+        throw InvalidBeatRhyzIdException(validationMessage);
+      }
+      updates[_colBeatRhyzId] = normalizedBeatRhyzId;
     }
     if (peakVibeHour != null) {
       updates[_colPeakVibeHour] = peakVibeHour;
@@ -395,6 +477,39 @@ class SupabaseUserInfoService {
       }
       // Keep original DB error for other cases.
       debugPrint('❌ [UserInfoService] Update failed: ${error.message}');
+      rethrow;
+    }
+  }
+
+  // Get user info by display name (for QR profile search).
+  // Returns user info if found, null otherwise.
+  Future<Map<String, dynamic>?> getUserInfoByDisplayName(
+    String displayName,
+  ) async {
+    try {
+      // SEARCH CONNECTION LINE:
+      // This line searches for a user by display_name in Supabase `user_info` table.
+      final result = await _client
+          .from(_tableName)
+          .select()
+          .eq(_colDisplayName, displayName.trim())
+          .limit(1);
+
+      if (result.isEmpty) {
+        debugPrint(
+          'ℹ️ [UserInfoService] No user found with display name: $displayName',
+        );
+        return null;
+      }
+
+      debugPrint(
+        '📡 [UserInfoService] User found by display name: $displayName',
+      );
+      return _toAppMap(Map<String, dynamic>.from(result.first));
+    } on PostgrestException catch (error) {
+      debugPrint(
+        '❌ [UserInfoService] Search by display name failed: ${error.message}',
+      );
       rethrow;
     }
   }

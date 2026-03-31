@@ -167,9 +167,18 @@ credentials.*
 *apikey*
 secrets.json
 config/secrets.*
+
+# Service account files — ALL locations
 service-account*.json
 firebase-service-account*.json
 serviceAccountKey*.json
+**/service-account*.json
+**/service_account*.json
+assets/service-account.json
+assets/**/service-account*.json
+lib/**/service-account*.json
+
+# Android keys
 android/key.properties
 android/**/key.properties
 **/google-services*.json

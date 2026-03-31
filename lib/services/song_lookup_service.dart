@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:beatrhyz/core/app_config.dart';
-import 'package:beatrhyz/features/music_provider.dart';
+import 'package:beatrhyz/features/music/presentation/providers/music_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 

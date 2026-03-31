@@ -1,20 +1,23 @@
 import 'dart:io';
-import 'package:beatrhyz/bottomsheet/discover_page.dart';
-import 'package:beatrhyz/bottomsheet/playing.dart';
-import 'package:beatrhyz/bottomsheet/library.dart';
-import 'package:beatrhyz/bottomsheet/my_music.dart';
-import 'package:beatrhyz/core/theme_provider.dart';
-import 'package:beatrhyz/features/music_provider.dart';
+import 'package:beatrhyz/features/music/presentation/screens/discover_page.dart';
+import 'package:beatrhyz/features/music/presentation/screens/now_playing_page.dart';
+import 'package:beatrhyz/features/music/presentation/screens/library_page.dart';
+import 'package:beatrhyz/features/music/presentation/screens/my_music_page.dart';
+import 'package:beatrhyz/core/theme/theme_provider.dart';
+import 'package:beatrhyz/features/music/presentation/providers/music_provider.dart';
 import 'package:beatrhyz/main.dart';
-import 'package:beatrhyz/popmenu/save.dart';
-import 'package:beatrhyz/popmenu/share.dart';
-import 'package:beatrhyz/popmenu/set_ringtone.dart';
+import 'package:beatrhyz/services/popmenu/save.dart';
+import 'package:beatrhyz/services/popmenu/share.dart';
+import 'package:beatrhyz/services/popmenu/set_ringtone.dart';
 import 'package:beatrhyz/utils/deep_link_handler.dart';
-import 'package:beatrhyz/drawer/account_information.dart';
-import 'package:beatrhyz/drawer/app_preference.dart';
-import 'package:beatrhyz/drawer/help_support.dart';
-import 'package:beatrhyz/drawer/security_privacy.dart';
-import 'package:beatrhyz/drawer/storage_management.dart';
+import 'package:beatrhyz/features/profile/presentation/screens/account_information.dart';
+import 'package:beatrhyz/features/profile/presentation/screens/app_preference.dart';
+import 'package:beatrhyz/features/profile/presentation/screens/help_support.dart';
+import 'package:beatrhyz/features/profile/presentation/screens/security_privacy.dart';
+import 'package:beatrhyz/features/profile/presentation/screens/storage_management.dart';
+import 'package:beatrhyz/features/chat/presentation/providers/conversation_provider.dart';
+import 'package:beatrhyz/features/chat/presentation/screens/conversation_list_screen.dart';
+import 'package:beatrhyz/features/chat/services/chat_user_sync.dart';
 import 'package:beatrhyz/utils/gradient_palette.dart';
 
 import 'package:flutter/material.dart';
@@ -26,18 +29,17 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:provider/provider.dart';
-import 'package:beatrhyz/drawer/proflie.dart';
-import 'package:beatrhyz/artist/artist.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:beatrhyz/features/profile/presentation/screens/profile_page.dart';
 
-class HomePage extends StatefulWidget {
+class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
 
   @override
-  State<HomePage> createState() => _HomePageState();
+  ConsumerState<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends ConsumerState<HomePage> {
   final _firebaseAuth = FirebaseAuth.instance;
   final _googleSignIn = GoogleSignIn(scopes: ['email', 'profile']);
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
@@ -84,11 +86,12 @@ class _HomePageState extends State<HomePage> {
   Color get _dark => _isDark ? _dDark : _lDark;
   Color get _muted => _isDark ? _dMuted : _lMuted;
   Color get _accent => _isDark ? _dAccent : _lAccent;
-  bool get _isDark => Provider.of<ThemeProvider>(context, listen: false).isDark;
+  bool get _isDark => ref.read(themeProvider);
 
   @override
   void initState() {
     super.initState();
+    ChatUserSync.syncUser();
     _setupAudioSession().then((_) => _loadSong(_audioAsset));
     _deepLinkHandler.init(_playSongFromLink);
     _audioPlayer.playerStateStream.listen((state) {
@@ -387,6 +390,8 @@ class _HomePageState extends State<HomePage> {
           isDark: _isDark,
           onSongTap: _playSong,
         );
+      case 4:
+        return const ConversationListScreen();
       default:
         return DiscoverPage(
           key: const ValueKey('discover'),
@@ -415,6 +420,8 @@ class _HomePageState extends State<HomePage> {
         return 'NOW PLAYING';
       case 3:
         return 'LIBRARY';
+      case 4:
+        return 'CHAT';
       default:
         return 'DISCOVER';
     }
@@ -437,8 +444,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    // Watch ThemeProvider so build reruns on toggle
-    context.watch<ThemeProvider>();
+    ref.watch(themeProvider);
 
     return Scaffold(
       key: _scaffoldKey,
@@ -494,17 +500,16 @@ class _HomePageState extends State<HomePage> {
                           accentColor: _songGradient.accentColor,
                         );
                         // Also track in downloads
-                        Provider.of<DownloadsProvider>(
-                          context,
-                          listen: false,
-                        ).add(
-                          SongItem(
-                            title: _songTitle,
-                            artist: _songArtist,
-                            audioAsset: _audioAsset,
-                            albumArt: _albumArt,
-                          ),
-                        );
+                        ref
+                            .read(downloadsProvider)
+                            .add(
+                              SongItem(
+                                title: _songTitle,
+                                artist: _songArtist,
+                                audioAsset: _audioAsset,
+                                albumArt: _albumArt,
+                              ),
+                            );
                       }
                       if (val == 'playlist') {
                         _showAddToPlaylist(context);
@@ -805,7 +810,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _showAddToPlaylist(BuildContext context) {
-    final provider = Provider.of<PlaylistsProvider>(context, listen: false);
+    final provider = ref.read(playlistsProvider);
     final playlists = provider.playlists;
     final song = SongItem(
       title: _songTitle,
@@ -998,7 +1003,7 @@ class _HomePageState extends State<HomePage> {
 
   void _showCreateAndAdd(BuildContext context, SongItem song) {
     final ctrl = TextEditingController();
-    final provider = Provider.of<PlaylistsProvider>(context, listen: false);
+    final provider = ref.read(playlistsProvider);
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
@@ -1220,46 +1225,62 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildBottomNav() => Container(
-    margin: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-    padding: const EdgeInsets.symmetric(vertical: 10),
-    decoration: BoxDecoration(
-      color: _surface,
-      borderRadius: BorderRadius.circular(22),
-      boxShadow: _neuShadow(blur: 12, offset: 4),
-    ),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceAround,
-      children: [
-        _navItem(0, Icons.explore_rounded, Icons.explore_outlined, 'Discover'),
-        _navItem(
-          1,
-          Icons.music_note_rounded,
-          Icons.music_note_outlined,
-          'My Music',
-        ),
-        _navItem(
-          2,
-          Icons.graphic_eq_rounded,
-          Icons.graphic_eq_outlined,
-          'Playing',
-        ),
-        _navItem(
-          3,
-          Icons.library_music_rounded,
-          Icons.library_music_outlined,
-          'Library',
-        ),
-      ],
-    ),
-  );
+  Widget _buildBottomNav() {
+    final unreadCount = ref.watch(totalUnreadCountProvider);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: _neuShadow(blur: 12, offset: 4),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          _navItem(
+            0,
+            Icons.explore_rounded,
+            Icons.explore_outlined,
+            'Discover',
+          ),
+          _navItem(
+            1,
+            Icons.music_note_rounded,
+            Icons.music_note_outlined,
+            'My Music',
+          ),
+          _navItem(
+            2,
+            Icons.graphic_eq_rounded,
+            Icons.graphic_eq_outlined,
+            'Playing',
+          ),
+          _navItem(
+            3,
+            Icons.library_music_rounded,
+            Icons.library_music_outlined,
+            'Library',
+          ),
+          _navItem(
+            4,
+            Icons.chat_bubble_rounded,
+            Icons.chat_bubble_outline_rounded,
+            'Chat',
+            badgeCount: unreadCount,
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _navItem(
     int index,
     IconData activeIcon,
     IconData inactiveIcon,
-    String label,
-  ) {
+    String label, {
+    int badgeCount = 0,
+  }) {
     final active = _currentNavIndex == index;
     return GestureDetector(
       onTap: () => setState(() => _currentNavIndex = index),
@@ -1273,10 +1294,38 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              active ? activeIcon : inactiveIcon,
-              color: active ? _accent : _muted,
-              size: 22,
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  active ? activeIcon : inactiveIcon,
+                  color: active ? _accent : _muted,
+                  size: 22,
+                ),
+                if (badgeCount > 0)
+                  Positioned(
+                    right: -6,
+                    top: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE05C5C),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        badgeCount > 99 ? '99+' : '$badgeCount',
+                        style: GoogleFonts.lexend(
+                          color: Colors.white,
+                          fontSize: 8,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 3),
             Text(
